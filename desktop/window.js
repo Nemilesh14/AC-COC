@@ -1,6 +1,49 @@
 (() => {
   const get = id => document.getElementById('cc-' + id);
   const action = name => window.acCouncilHost.postMessage({ type: 'action', action: name });
+  const usb = id => document.getElementById('usb-' + id);
+  const liveAction = (action, values = {}) => window.acCouncilHost.postMessage({type:'usbLive', action, ...values});
+  const liveButton = document.createElement('button');
+  liveButton.className = 'cc-war-only cc-usb-launch';
+  liveButton.setAttribute('aria-haspopup', 'dialog');
+  liveButton.setAttribute('aria-controls', 'cc-settings-dialog');
+  liveButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18V4m-3 3 3-3 3 3M7 10v3l5 3m5-7v3l-5 3"/><circle cx="12" cy="20" r="2"/><circle cx="7" cy="9" r="1"/><rect x="16" y="6" width="2" height="2"/></svg><span>Live USB</span>';
+  get('pref-appearance').replaceWith(get('pref-usb'));
+  get('open').before(liveButton);
+  liveButton.onclick = () => window.ccWar.openSettings('usb');
+  let coachingRequested = false;
+  function stopCoaching() {
+    if (coachingRequested) liveAction('stop');
+    coachingRequested = false;
+  }
+  get('settings-dialog').addEventListener('close', stopCoaching);
+  get('pref-usb').addEventListener('toggle', () => {
+    if (!get('pref-usb').open) stopCoaching();
+  });
+  usb('start').onclick = () => {
+    coachingRequested = true;
+    usb('history').replaceChildren();
+    liveAction('start', {seat:usb('model').value.trim(), seconds:Number(usb('seconds').value), briefing:window.ccWar?.liveBriefing()});
+  };
+  usb('stop').onclick = stopCoaching;
+  usb('question').onsubmit = event => {
+    event.preventDefault();
+    if (usb('text').value.trim()) liveAction('ask', {question:usb('text').value});
+    usb('text').value = '';
+  };
+  window.addEventListener('message', ({data:m}) => {
+    if (m?.type !== 'usbLive') return;
+    coachingRequested = !!m.active;
+    for (const id of ['model','seconds','start']) usb(id).disabled = m.active;
+    for (const id of ['stop','text','ask']) usb(id).disabled = !m.active;
+    usb('status').textContent = m.message || 'Coaching · latest reply in ' + (m.elapsed / 1000).toFixed(1) + ' s';
+    if (m.call) {
+      const row = document.createElement('li');
+      row.textContent = (m.question ? 'You asked “' + m.question + '” · ' : '') + '[' + m.urgency + '] ' + m.call + ' — ' + m.why;
+      usb('history').prepend(row);
+      if (usb('history').children.length > 12) usb('history').lastElementChild.remove();
+    }
+  });
   const routes = {
     commands: () => get('settings').click(),
     explorer: () => action('explorer'),

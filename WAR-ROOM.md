@@ -8,7 +8,7 @@ AC War Room is the default view of **AC Council Studio**. A team of specialised 
 |---|---|---|
 | **Scout** | Reads base screenshots or village data. Maps defenses, Clan Castle range and weaknesses as image coordinates | `qwen3-vl:4b-instruct` (vision) |
 | **Battle Tactician** | Proposes the army, hero abilities, spell drops, entry, funnel and timed raid callouts. Gives live callouts from raid frames | `qwen3:4b-instruct` |
-| **Critic** (1–3) | Attacks the plan: trap zones, CC lure, pathing, timing and rule violations. Has to approve before the plan moves on | `gemma4:e2b` |
+| **Critic** (1–4) | Attacks the plan: trap zones, CC lure, pathing, timing and rule violations. Has to approve before the plan moves on | `gemma4:e2b` |
 | **Upgrade & Economy** | Schedules builders, the Lab, Pet House, Blacksmith, heroes, magic items and the loot plan | `qwen3:4b-instruct` |
 | **Chief Reviewer** | Final verification against evidence, rules, memory and budget. Writes the plain-English briefing | `qwen3:4b-instruct` |
 
@@ -18,7 +18,7 @@ Any seat can use `ollama/…`, `google/…`, `openai/…` or `anthropic/…`. Op
 
 ## CLI agents and accounts
 
-Any seat can also run on a **CLI agent**: Claude Code, Codex or Gemini CLI. Codex and Gemini CLI are bundled with Studio (`agents/`); Claude Code uses your installed `claude`.
+Any seat can also run on a **CLI agent**: Claude Code, Codex or Gemini CLI. Run `npm ci --prefix agents` before integrating to bundle Codex and Gemini CLI with Studio. Claude Code uses your installed `claude`.
 
 - **War Room team → Accounts** lists each CLI with its sign-in status. *This PC login* uses the login already on the computer. **+ Add account** creates a separate sign-in with its own config folder (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `GEMINI_CLI_HOME`), and **Sign in** opens that CLI's login in a new window.
 - **N at once** sets how many instances of an account can run in parallel. Two seats can share one account (two instances of one login), or use two different accounts of the same CLI side by side.
@@ -34,6 +34,22 @@ Any seat can also run on a **CLI agent**: Claude Code, Codex or Gemini CLI. Code
 - **Village** (castle icon). Attach the in-game data export (*Settings → More Settings → Data Export*), screenshots or plain-text notes. Flow: Scout reads the village state → Economy proposes a 14-day schedule → automatic rule checks → Critics ⇄ revisions → Chief Reviewer → **upgrade timeline**.
   - **The agents decide what to upgrade and in what order; code decides when and on which builder.** The scheduler in `runtime/warroom.js` (`packSchedule`) skips upgrades that are already in progress, starts work as soon as a builder or the lab frees up, and holds hero upgrades until after the war unless other work would otherwise sit idle. LLMs reason about priorities and code enforces the constraints, so even 4B local models produce valid timelines.
   - The timeline shows builder, lab and pet lanes, busy time and shaded war windows. Any item that broke a rule is outlined in red.
+
+## Live USB coaching
+
+The [USB replay](docs/media/clash-usb-replay.gif) shows six frames captured from a Motorola Edge 60 Pro over 25 seconds. The original frames measured 2712 × 1220. The replay demonstrates capture. The coaching session described below also requires a responding vision model.
+
+1. Install Android SDK Platform-Tools and put its `platform-tools` directory on `PATH`. Studio can also find `platform-tools\adb.exe` beside its executable or under an Android SDK configured through `ANDROID_HOME` or `ANDROID_SDK_ROOT`.
+2. Connect one unlocked Android phone with a USB data cable. Enable **Developer options → USB debugging**, accept the phone’s authorization prompt and open Clash of Clans.
+3. In Studio, save your provider key under **Provider API keys**. Open **Live USB**, enter a vision-capable OpenAI, Google or Anthropic model in `provider/model` format, choose 3, 5 or 10 seconds and select **Start coaching**. Studio resizes each frame to a maximum dimension of 1440 pixels and sends a JPEG to that provider. Slow replies can extend the interval.
+4. Enter a question and select **Ask now** for advice on a fresh frame. Select **Stop** or close the settings dialog to end capture.
+
+To check capture locally with ADB on `PATH`, run the following from the repository root in PowerShell with Node.js 24. The first command should list one USB phone with status `device`. The second saves a PNG in the current folder without contacting a provider.
+
+```powershell
+adb devices -l
+node -e "const {screenshot}=require('./runtime/usb-live.cjs'); screenshot().then(png=>require('node:fs').writeFileSync('usb-frame.png',png)).catch(e=>{console.error(e.message);process.exitCode=1})"
+```
 
 ## Memory, rules and cost limits (brain icon)
 
@@ -64,6 +80,7 @@ runtime/service.cjs  Background process hosting the engines
 runtime/warroom.js   War Room engine: roles, debate rounds, consensus, guardrails, pause/override, budget
 runtime/gamedata.js  Troop/spell/hero rules for army validation
 runtime/coc.js       Clash of Clans API and village export summariser
+runtime/usb-live.cjs Android USB screenshot capture and hosted vision coaching
 runtime/providers.js Model adapters (images + token usage for Ollama, OpenAI, Anthropic, Gemini)
 ```
 
@@ -71,10 +88,8 @@ Runs, events, screenshots and memory live in one local SQLite file (`council.sql
 
 ## Run and test
 
-```powershell
-python integrate.py "..\AC Council Studio\AC Council Studio.exe"
-& "..\AC Council Studio\AC Council Studio.exe"
-node --test test/warroom.test.js
-```
+[Install the source into a local Studio shell](docs/STUDIO.md#install-locally). For the default planning team, start Ollama and pull the models listed in the agent table. Run the automated tests from the repository root with Node.js 24. They use scripted model responses and simulated captures and can run offline.
 
-Local models need Ollama running with the default models pulled. Hosted models give much better battle plans; the 4B local models are good enough to show the pipeline end to end.
+```powershell
+node --test test/warroom.test.js test/usb-live.test.js
+```

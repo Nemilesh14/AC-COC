@@ -5,6 +5,8 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const { attach } = require('../runtime/home.cjs');
+const { nativeImage } = require('electron');
+const { liveCoach, screenshot } = require('../runtime/usb-live.cjs');
 
 app.setName('AC Council Studio');
 const profile = path.resolve(path.dirname(process.execPath), 'data/user-data');
@@ -49,6 +51,20 @@ let win, receive;
 const subscriptions = [];
 const pending = new Map();
 function post(message) { if (win && !win.isDestroyed()) win.webContents.send('council:event', message); }
+const live = liveCoach({
+  post,
+  keyFor(provider) {
+    const encrypted = prefs['council.' + provider];
+    return encrypted && safeStorage.decryptString(Buffer.from(encrypted, 'base64'));
+  },
+  async capture(signal) {
+    let image = nativeImage.createFromBuffer(await screenshot(signal));
+    if (image.isEmpty()) throw Error('Unable to decode the USB screen capture.');
+    const {width, height} = image.getSize();
+    if (Math.max(width, height) > 1440) image = image.resize(width >= height ? {width:1440} : {height:1440});
+    return {mime:'image/jpeg', data:image.toJPEG(75).toString('base64')};
+  }
+});
 function prompt(options) {
   const id = randomUUID();
   return new Promise(resolve => {
@@ -128,14 +144,20 @@ else {
   });
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
+    const supportsAcrylic = process.platform === 'win32' && Number(require('node:os').release().split('.')[2]) >= 22621;
     win = new BrowserWindow({
       width: 1320, height: 860, minWidth: 540, minHeight: 400, show: false,
-      title: 'AC Council Studio', backgroundColor: '#101010', titleBarStyle: 'hidden',
-      titleBarOverlay: { color: '#101010', symbolColor: '#dddddd', height: 44 },
+      title: 'AC Council Studio', titleBarStyle: 'hidden',
+      backgroundMaterial: supportsAcrylic ? 'acrylic' : 'none',
+      backgroundColor: supportsAcrylic ? '#00000000' : '#101815',
+      titleBarOverlay: { color: '#15201b', symbolColor: '#f3ecda', height: 44 },
       webPreferences: { preload: path.join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: false }
     });
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', event => event.preventDefault());
+    win.webContents.on('render-process-gone', () => live.stop());
+    win.webContents.on('did-start-loading', () => live.stop());
+    win.on('closed', () => live.stop());
     attach(host, {
       globalStorageUri: { fsPath: storage }, subscriptions,
       globalState: { get: (k, fallback) => prefs[k] ?? fallback, update: persist },
@@ -147,6 +169,14 @@ else {
     }, { onDidDispose: () => {}, webview: { postMessage: post, onDidReceiveMessage: fn => { receive = fn; } } });
     ipcMain.on('council:action', (event,m) => {
       if (event.senderFrame !== win.webContents.mainFrame || !m) return;
+      if (m.type === 'usbLive') {
+        try {
+          if (m.action === 'start') live.start(m);
+          if (m.action === 'ask') live.question(m.question);
+          if (m.action === 'stop') live.stop();
+        } catch (e) { live.stop(e.message); }
+        return;
+      }
       enqueue(() => handle(m));
     });
     ipcMain.on('council:reply', (event,id,value) => {

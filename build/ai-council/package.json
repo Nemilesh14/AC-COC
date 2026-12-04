@@ -1,0 +1,50 @@
+{
+  "name": "ai-council",
+  "displayName": "AI Council",
+  "version": "0.1.0",
+  "publisher": "ac-ide",
+  "description": "Debate, delegate, review and apply tested changes inside your IDE.",
+  "engines": {
+    "vscode": "^1.99.0"
+  },
+  "main": "./extension.js",
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished",
+    "onCommand:aiCouncil.open"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "aiCouncil.open",
+        "title": "AI Council: Open Council"
+      }
+    ],
+    "configuration": {
+      "title": "AI Council",
+      "properties": {
+        "aiCouncil.seats": {
+          "type": "object",
+          "default": {
+            "judge": "ollama/qwen3:4b",
+            "a": "ollama/qwen3:4b-instruct",
+            "b": "ollama/qwen3-vl:4b-instruct"
+          },
+          "description": "Each seat uses provider/model. Providers: ollama, openai, anthropic, google."
+        },
+        "aiCouncil.testImage": {
+          "type": "string",
+          "default": "node:22-alpine",
+          "description": "Locally cached Linux Docker image for offline tests."
+        },
+        "aiCouncil.testCommand": {
+          "type": "string",
+          "default": "npm test",
+          "description": "Repository test command inside the isolated container."
+        }
+      }
+    }
+  }
+}

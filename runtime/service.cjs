@@ -18,6 +18,24 @@ async function handle({method,args}){
   otherRuns:(args.otherRepos||(args.otherRepo?[args.otherRepo]:[])).flatMap(repo=>engine.list(repo).map(run=>({...run,repo}))),
   run:args.id?engine.read(args.id):null
  };
+ case 'pinChat':
+  if(args.pinned)engine.db.prepare('INSERT OR IGNORE INTO chat_pins SELECT id FROM runs WHERE id=? AND repo=?').run(args.id,args.repo);
+  else engine.db.prepare('DELETE FROM chat_pins WHERE run_id IN (SELECT id FROM runs WHERE id=? AND repo=?)').run(args.id,args.repo);
+  return;
+ case 'deleteChat':{
+  const db=engine.db;
+  db.exec('BEGIN IMMEDIATE');
+  try{
+   const run=db.prepare('SELECT state FROM runs WHERE id=? AND repo=?').get(args.id,args.repo);
+   if(run){
+    if(['running','paused'].includes(run.state))throw Error('Finish or stop this chat before deleting it.');
+    for(const table of ['events','war_assets','war_attacks','chat_pins'])db.prepare('DELETE FROM '+table+' WHERE run_id=?').run(args.id);
+    db.prepare('DELETE FROM runs WHERE id=?').run(args.id);
+   }
+   db.exec('COMMIT');
+  }catch(error){db.exec('ROLLBACK');throw error;}
+  return;
+ }
  case 'warStart':return war.create(args.kind,args.request,args.attachments,args.config);
  case 'warPause':return war.pause(args.id);
  case 'warResume':return war.resume(args.id);

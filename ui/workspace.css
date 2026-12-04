@@ -1,0 +1,39 @@
+/* Native Workspace Home shares the Council typography. Its appearance picker owns accent colors. */
+body:has(.ac-grid):not(:has(.council-open)) { min-width:0; }
+.ac-top .ac-identity small,.ac-navigator .aside-bottom,main:not(.council-open) > .eyebrow,.brand-seal span,
+main:not(.council-open) > footer span:first-child,.section-label > span,.dialog-head .eyebrow { display:none; }
+.intro h1,.dialog-head h2 { font-family:Georgia,serif; font-weight:500; letter-spacing:-.035em; }
+.ac-grid .cards > button { border-radius:10px; }
+.ac-grid .cards strong { font-size:14px; }
+.ac-grid .cards > button > span,.personalize span,.dialog-copy { font-size:13px; }
+.ac-grid .section-label,.ac-grid .aside-label { font-size:10px; letter-spacing:.12em; }
+.ac-top .command,.ac-navigator button { font-size:13px; }
+.ac-grid .intro p { font-size:14px; line-height:1.6; }
+body:has(.ac-grid) #appearance { border-radius:16px; }
+@media(max-width:730px) { .ac-top .command { font-size:0; } }
+
+body:has(.ac-grid) { --ac-bg:#f5f2e8; --ac-panel:#fbf9f3; --ac-text:#20332b; --ac-muted:#52665b; --ac-border:#c7cbbd; background:var(--ac-bg); color:var(--ac-text); }
+body.vscode-dark:has(.ac-grid),body.vscode-high-contrast:has(.ac-grid) { --ac-bg:#101815; --ac-panel:#192620; --ac-text:#f3ecda; --ac-muted:#acb9ad; --ac-border:#394741; }
+.ac-grid .intro { background:var(--ac-panel); padding:clamp(16px,3vw,36px); border:1px solid var(--ac-border); border-radius:16px; }
+.ac-grid .brand-seal { display:none; }
+.ac-grid .intro { grid-template-columns:1fr; }
+.ac-grid .intro p { max-width:56ch; }
+.ac-grid main:not(.council-open) > footer { justify-content:flex-end; }
+.ac-top .ac-identity img { width:32px; height:32px; }
+.ac-grid main:not(.council-open) > .personalize { display:none; }
+#appearance .dialog-copy { display:none; }
+
+body:has(.ac-grid) {
+  --ac-glass:color-mix(in srgb,var(--ac-panel) 78%,transparent);
+  background:radial-gradient(ellipse at 90% 0%,rgb(211 185 138 / 16%),transparent 64%),var(--ac-bg);
+}
+.ac-top,.ac-navigator,.ac-grid .intro,.ac-grid .cards > button,#appearance {
+  background:var(--ac-glass); backdrop-filter:blur(4px);
+}
+.ac-grid .cards { gap:0; border-block:1px solid var(--ac-border); }
+.ac-grid .cards > button { border:0; border-radius:0; }
+.ac-grid .cards > button + button { border-inline-start:1px solid var(--ac-border); }
+@media(max-width:500px) { .ac-grid .cards > button + button { border-inline-start:0; border-top:1px solid var(--ac-border); } }
+@media(prefers-reduced-transparency:reduce),(forced-colors:active) {
+  .ac-top,.ac-navigator,.ac-grid .intro,.ac-grid .cards > button,#appearance { background:var(--ac-panel); backdrop-filter:none; }
+}

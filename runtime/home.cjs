@@ -20,6 +20,7 @@ function createController(host,context){
  const accounts=()=>{const saved=context.globalState.get('warroom.accounts',[]);const pc=Object.keys(agents.CLIS).filter(cli=>!saved.some(a=>a.id==='pc-'+cli)).map(cli=>({id:'pc-'+cli,cli,label:'This PC login',dir:null,maxInstances:2}));return [...pc,...saved];};
  const saveAccounts=list=>context.globalState.update('warroom.accounts',list);
  const catalog=async()=>{let ollama=[];try{const r=await fetch('http://127.0.0.1:11434/api/tags',{signal:AbortSignal.timeout(3000)});ollama=(await r.json()).models.map(m=>m.name).sort();}catch{}return {clis:agents.status(accounts()),ollama};};
+ const testAccess=()=>context.workspaceState.get('council.testAccess')==='unrestricted'?'unrestricted':'sandbox';
  const scopeOf=name=>name==='project'?repo:SCOPES[name]||':discussion:';
  const post=m=>view?.webview.postMessage(m);
  function call(method,args={}){
@@ -40,7 +41,7 @@ function createController(host,context){
   const version=++refreshVersion;
   const otherRepos=[repo,...Object.values(SCOPES)].filter(r=>r&&r!==scope);
   const data=await call('state',{repo:scope,id:selected,otherRepos});
-  if(version===refreshVersion)post({type:'councilState',...data,config:config(),warConfig:warConfig(),repo,scope,branch});
+  if(version===refreshVersion)post({type:'councilState',...data,testAccess:testAccess(),config:config(),warConfig:warConfig(),repo,scope,branch});
  }
  async function act(m){
   await init();
@@ -77,10 +78,24 @@ function createController(host,context){
    const target=typeof m.value==='string'?scope:scopeOf(m.value?.scope);
    if(id&&target&&(await call('state',{repo:target})).runs.some(r=>r.id===id)&&version===navigationVersion){scope=target;selected=id;}
   }
+  if(m.action==='pinChat'||m.action==='deleteChat'){
+   const {id,scope:chatScope,pinned}=m.value;
+   const target=scopeOf(chatScope);
+   if(m.action==='deleteChat' && !await host.window.showWarningMessage('Permanently delete this chat and its history?',{modal:true},'Delete chat'))return;
+   await call(m.action,{repo:target,id,pinned});
+   if(m.action==='deleteChat'){
+    if(selected===id){selected=null;await context.workspaceState.update('council.selection',{repo,scope,id:null});}
+    post({type:'chatDeleted',id});
+   }
+  }
   if(m.action==='configure'){
    const cfg=structuredClone(config());
    for(const role of ['judge','a','b']){const value=await host.window.showInputBox({title:'Council model for '+role,value:cfg.seats[role],validateInput:s=>/^(ollama|openai|anthropic|google)\/\S+$/.test(s)?undefined:'Use provider/model.'});if(!value)return;cfg.seats[role]=value;}
    await context.globalState.update('council.settings',cfg);
+  }
+  if(m.action==='testAccess'){
+   if(!['sandbox','unrestricted'].includes(m.value))throw Error('Choose a test mode.');
+   await context.workspaceState.update('council.testAccess',m.value);
   }
   if(m.action==='sandbox'){const cfg=structuredClone(config());for(const [key,title] of [['image','Cached Docker image'],['command','Test command inside the sandbox']]){const value=await host.window.showInputBox({title,value:cfg[key]});if(!value?.trim())return;cfg[key]=value.trim();}await context.globalState.update('council.settings',cfg);}
   if(m.action==='credentials'){const provider=await host.window.showQuickPick(['openai','anthropic','google','coc'],{title:'Provider credential (coc = Clash of Clans API token)'});if(!provider)return;const key=await host.window.showInputBox({password:true,title:'Save '+provider+' API key',ignoreFocusOut:true});if(!key?.trim())return;await context.secrets.store('council.'+provider,key.trim());await call('key',{provider,key:key.trim()});}
@@ -121,7 +136,7 @@ function createController(host,context){
    if(version===navigationVersion)selected=started;
    post({type:'councilStarted',request});
   }
-  else if(m.action==='start'){const request=String(typeof m.value==='string'?m.value:m.value?.request||'').trim();if(!request)throw Error('Describe the problem first.');const cfg=config();let files=[];
+  else if(m.action==='start'){const request=String(typeof m.value==='string'?m.value:m.value?.request||'').trim();if(!request)throw Error('Describe the problem first.');const cfg={...config(),testAccess:testAccess()};let files=[];
    const target=scope, version=navigationVersion;
    if(target!==':discussion:'){if(!host.workspace.isTrusted)throw Error('Trust the workspace to run coding tasks.');files=await host.window.showQuickPick(await call('files',{repo:target}),{canPickMany:true,title:'Select committed source files to share and edit'});if(!files?.length)return;}
    if(Object.values(cfg.seats).some(s=>!s.startsWith('ollama/'))&&!await host.window.showWarningMessage('Share this request and selected code with the configured hosted models?',{modal:true},'Start council'))return;

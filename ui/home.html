@@ -34,36 +34,26 @@
       <symbol id="cc-i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
       <symbol id="cc-i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8Z"/></symbol>
       <symbol id="cc-i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></symbol>
+      <symbol id="cc-i-crest" viewBox="0 0 32 36"><path d="m16 2 13 5v14L16 33 3 21V7Z" fill="#bf985e" stroke="#f3d7a2"/><path d="m16 6 9 3v11l-9 8-9-8V9Z" fill="#28453c" stroke="#765f40"/><path d="m9 19 7-10 7 10-7-3Z" fill="#f1d7a2" stroke="none"/><path d="m16 16 4 6-4 4-4-4Z" fill="#d3ac6e" stroke="none"/></symbol>
+      <symbol id="cc-i-flag" viewBox="0 0 24 24"><path d="M5 21V4m1 1c5-4 8 4 14 0l-2 5 2 3c-5 3-9-4-14 0"/></symbol>
+      <symbol id="cc-i-star" viewBox="0 0 24 24"><path d="m12 3 3 6 6.5 1-4.7 4.7 1.2 6.5-6-3.1-6 3.1 1.2-6.5L2.5 10 9 9Z"/></symbol>
+      <symbol id="cc-i-book" viewBox="0 0 24 24"><path d="M6 3h13v17H6a2 2 0 0 1 0-4h13M6 3a2 2 0 0 0-2 2v13m4-11h7m-7 3h5"/></symbol>
     </defs>
   </svg>
   <div class="cc-shell">
-      <div class="cc-sidebar-top" role="toolbar" aria-label="Window navigation">
-        <button class="cc-icon" id="cc-collapse" title="Hide sidebar" aria-label="Hide sidebar"><svg><use href="#cc-i-sidebar"/></svg></button>
-        <button class="cc-icon" id="cc-previous" title="Back" aria-label="Back" disabled><svg><use href="#cc-i-back"/></svg></button>
-        <button class="cc-icon" id="cc-next" title="Forward" aria-label="Forward" disabled><svg><use href="#cc-i-forward"/></svg></button>
-        <button class="cc-icon" data-action="commands" title="Commands" aria-label="Commands"><svg><use href="#cc-i-menu"/></svg></button>
-      </div>
-    <nav class="cc-app-rail" aria-label="Workspace tools">
-      <button class="cc-rail-button" id="cc-rail-home" title="Tasks" aria-label="Tasks"><svg><use href="#cc-i-home"/></svg></button>
-      <button class="cc-rail-button" id="cc-home-link" title="Workspace Home" aria-label="Workspace Home"><svg><use href="#cc-i-space"/></svg></button>
-      <button class="cc-rail-button" id="cc-rail-battle" title="Battle planning" aria-label="Battle planning"><svg><use href="#cc-i-sword"/></svg></button>
-      <button class="cc-rail-button" id="cc-rail-village" title="Village planning" aria-label="Village planning"><svg><use href="#cc-i-castle"/></svg></button>
-      <button class="cc-rail-button" id="cc-rail-memory" title="War Room memory and rules" aria-label="War Room memory and rules"><svg><use href="#cc-i-brain"/></svg></button>
-      <button class="cc-rail-button" id="cc-rail-history" title="Task history" aria-label="Task history"><svg><use href="#cc-i-history"/></svg></button>
-      <button class="cc-rail-button" data-action="extensions" title="Extensions" aria-label="Extensions"><svg><use href="#cc-i-extensions"/></svg></button>
-      <button class="cc-rail-button" data-action="explorer" title="Explore files" aria-label="Explore files"><svg><use href="#cc-i-folder"/></svg></button>
-      <hr>
-      <button class="cc-rail-button" id="cc-rail-review" title="Code review" aria-label="Code review"><svg><use href="#cc-i-review"/></svg></button>
-      <button class="cc-rail-button" data-action="terminal" title="Terminal" aria-label="Terminal"><svg><use href="#cc-i-terminal"/></svg></button>
-      <button class="cc-rail-button cc-rail-bottom" id="cc-settings" title="Council settings" aria-label="Council settings"><svg><use href="#cc-i-settings"/></svg></button>
-    </nav>
     <nav id="cc-sidebar" aria-label="Council navigation">
-      <div class="cc-mode-row">
-        <button id="cc-switch" popovertarget="cc-switcher" title="Switch workspace"><svg><use href="#cc-i-code"/></svg>AI Council<svg class="cc-chevron"><use href="#cc-i-chevron"/></svg></button>
-        <button class="cc-icon" id="cc-find" title="Search tasks" aria-label="Search tasks"><svg><use href="#cc-i-search"/></svg></button>
+      <div class="cc-sidebar-top">
+        <button id="cc-switch" popovertarget="cc-switcher" title="Switch workspace"><svg aria-hidden="true"><use href="#cc-i-crest"/></svg><span>Council Studio</span><svg class="cc-chevron"><use href="#cc-i-chevron"/></svg></button>
+        <button class="cc-icon" id="cc-collapse" title="Hide sidebar" aria-label="Hide sidebar" ><svg><use href="#cc-i-sidebar"/></svg></button>
       </div>
       <div class="cc-nav-actions">
-        <button class="cc-nav-row" id="cc-new"><svg><use href="#cc-i-new"/></svg>New task</button>
+        <button class="cc-nav-row" id="cc-new" title="New task" ><svg aria-hidden="true"><use href="#cc-i-new"/></svg><span>New task</span></button><button class="cc-icon" id="cc-find" title="Search tasks" aria-label="Search tasks" ><svg><use href="#cc-i-search"/></svg></button>
+      </div>
+      <div class="cc-side-label">Workspaces</div>
+      <div class="cc-app-rail">
+        <button class="cc-nav-row" id="cc-rail-battle" title="Battle room" ><svg aria-hidden="true"><use href="#cc-i-sword"/></svg><span>Battle room</span></button>
+        <button class="cc-nav-row" id="cc-rail-village" title="Village planner" ><svg aria-hidden="true"><use href="#cc-i-castle"/></svg><span>Village planner</span></button>
+        <button class="cc-nav-row" id="cc-rail-home" title="Council workspace" ><svg aria-hidden="true"><use href="#cc-i-council"/></svg><span>Council workspace</span></button>
       </div>
       <div class="cc-rail-scroll">
         <div class="cc-group-heading"><h2><button class="cc-section-toggle" id="cc-project-list-toggle" aria-expanded="true" aria-controls="cc-project-list">Projects<svg class="cc-chevron"><use href="#cc-i-chevron"/></svg></button></h2><button class="cc-icon" data-action="openFolder" title="Open project folder" aria-label="Open project folder"><svg><use href="#cc-i-plus"/></svg></button></div>
@@ -74,12 +64,22 @@
         <div class="cc-group-heading" id="cc-unscoped-heading"><h2>Recents</h2></div>
         <div id="cc-chats"></div>
       </div>
+      <div class="cc-side-foot">
+        <button class="cc-nav-row" id="cc-rail-memory" title="War Room memory" ><svg aria-hidden="true"><use href="#cc-i-book"/></svg><span>War journal</span></button><button class="cc-nav-row" id="cc-settings" title="Council settings" ><svg aria-hidden="true"><use href="#cc-i-settings"/></svg><span>Council settings</span></button>
+        <div class="cc-side-utilities">
+          <button class="cc-icon" id="cc-home-link" title="Workspace Home" aria-label="Workspace Home" ><svg><use href="#cc-i-space"/></svg></button>
+          <button class="cc-icon" data-action="explorer" aria-label="Explore files" title="Explore files"><svg><use href="#cc-i-folder"/></svg></button>
+          <button class="cc-icon" data-action="extensions" title="Extensions" aria-label="Extensions"><svg><use href="#cc-i-extensions"/></svg></button>
+          <button class="cc-icon" data-action="commands" title="Commands" aria-label="Commands"><svg><use href="#cc-i-menu"/></svg></button>
+        </div>
+      </div>
     </nav>
-    <div id="cc-resizer" role="separator" tabindex="0" aria-label="Sidebar width" aria-orientation="vertical" aria-valuemin="240" aria-valuemax="520" aria-valuenow="340"></div>
+    <div id="cc-resizer" role="separator" tabindex="0" aria-label="Sidebar width" aria-orientation="vertical" aria-valuemin="240" aria-valuemax="520" aria-valuenow="260"></div>
     <button id="cc-scrim" tabindex="-1" aria-label="Close sidebar" hidden></button>
     <div class="cc-main">
       <header class="cc-topbar">
         <button class="cc-icon" id="cc-expand" title="Show sidebar" aria-label="Show sidebar"><svg><use href="#cc-i-sidebar"/></svg></button>
+        <button class="cc-icon" id="cc-previous" title="Back" aria-label="Back" disabled><svg><use href="#cc-i-back"/></svg></button><button class="cc-icon" id="cc-next" title="Forward" aria-label="Forward" disabled><svg><use href="#cc-i-forward"/></svg></button>
         <button id="cc-header-project" title="Open project folder" data-action="openFolder">AI Council</button><span class="cc-path-sep" aria-hidden="true">/</span>
         <span id="cc-thread-title">New task</span>
         <div class="cc-toolbar-actions">
@@ -93,6 +93,7 @@
           <div class="cc-transcript">
             <p id="cc-request"></p>
             <section id="cc-war" hidden aria-label="War board">
+              <div class="cc-board-title"><svg aria-hidden="true"><use href="#cc-i-crest"/></svg><h2>War board</h2></div>
               <div class="cc-war-controls">
                 <span id="cc-war-state" class="cc-war-pill"></span>
                 <span id="cc-war-mode" class="cc-war-pill"></span>
@@ -115,8 +116,8 @@
               <div class="cc-war-panel" data-panel="briefing" hidden><div id="cc-war-briefing"></div></div>
               <div class="cc-war-panel" data-panel="guard" hidden><div id="cc-war-guard"></div></div>
               <div class="cc-war-after" id="cc-war-after" hidden>
-                <label class="cc-war-file"><svg><use href="#cc-i-image"/></svg>Live callout from raid frame<input type="file" id="cc-war-frame" accept="image/png,image/jpeg,image/webp"></label>
-                <form id="cc-war-outcome"><span>Record result</span><select id="cc-war-stars" aria-label="Stars"><option>0</option><option>1</option><option selected>2</option><option>3</option></select>★
+                <label class="cc-war-file"><svg><use href="#cc-i-image"/></svg>Live callout from raid frame<input type="file" aria-label="Attach raid frame" id="cc-war-frame" accept="image/png,image/jpeg,image/webp"></label>
+                <form id="cc-war-outcome"><span>Record result</span><select id="cc-war-stars" aria-label="Stars"><option>0</option><option>1</option><option selected>2</option><option>3</option></select><svg class="cc-result-star" aria-hidden="true"><use href="#cc-i-star"/></svg>
                   <input id="cc-war-pct" type="number" min="0" max="100" value="75" aria-label="Destruction percent">%
                   <input id="cc-war-notes" placeholder="What happened?" aria-label="Outcome notes"><button>Save to memory</button></form>
               </div>
@@ -130,20 +131,28 @@
         </div>
         <div class="cc-compose">
           <div id="cc-welcome">
-            <svg class="cc-mark" aria-hidden="true"><use href="#cc-i-code"/></svg>
-            <h1 id="cc-greeting">What should we build?</h1>
+            {{COUNCIL_LANDSCAPE}}
+            <div class="cc-hero-copy">
+              <div class="cc-hero-mode"><svg class="cc-mark" aria-hidden="true"><use href="#cc-i-flag"/></svg><span id="cc-hero-mode">Council workspace</span></div>
+              <h1 id="cc-greeting">Council chamber</h1>
+              <p id="cc-intro">Bring a question to the council for independent proposals and a decision.</p>
+            </div>
           </div>
-          <form id="cc-form">
+          <h2 id="cc-brief-label" class="cc-compose-heading">Your request</h2>
+          <form id="cc-form" aria-labelledby="cc-brief-label">
             <div id="cc-attachments" hidden></div>
             <textarea id="cc-input" rows="1" aria-label="Describe a coding task" placeholder="Describe a task"></textarea>
             <div class="cc-composer-bar">
               <button type="button" class="cc-icon" id="cc-more" aria-label="More options" title="More options" popovertarget="cc-tools"><svg><use href="#cc-i-plus"/></svg></button>
-              <label class="cc-icon cc-war-only" id="cc-attach" title="Attach base or village screenshots"><svg><use href="#cc-i-image"/></svg><input type="file" id="cc-attach-input" accept="image/png,image/jpeg,image/webp" multiple hidden></label>
+              <button type="button" class="cc-war-only" id="cc-attach" aria-label="Attach a screenshot" title="Attach a screenshot"><svg><use href="#cc-i-image"/></svg><span>Screenshot</span></button>
+              <input type="file" id="cc-attach-input" accept="image/png,image/jpeg,image/webp" multiple hidden>
               <button type="button" class="cc-icon cc-war-only" id="cc-village-data" title="Village data export, player tag and notes" aria-label="Village data"><svg><use href="#cc-i-data"/></svg></button>
-              <button type="button" id="cc-permissions" title="Configure Council’s test sandbox"><svg><use href="#cc-i-shield"/></svg><span>Sandbox</span><svg class="cc-chevron"><use href="#cc-i-chevron"/></svg></button>
+              <label id="cc-permissions" class="cc-mode-control" title="Where project tests run"><svg><use href="#cc-i-shield"/></svg><span id="cc-access-label">Sandbox</span><svg class="cc-chevron"><use href="#cc-i-chevron"/></svg>
+                <select id="cc-access" aria-label="Where project tests run"><option value="sandbox">Sandbox — test in a separate space</option><option value="unrestricted">Unrestricted — test directly on your computer</option></select>
+              </label>
               <span class="cc-flex"></span>
               <button type="button" id="cc-team-button" title="Choose Council models"><span>Local council</span><svg class="cc-chevron"><use href="#cc-i-chevron"/></svg></button>
-              <button type="submit" id="cc-start" aria-label="Send request" title="Send request" disabled><svg><use href="#cc-i-send"/></svg></button>
+              <button type="submit" id="cc-start" disabled><span>Send request</span><svg><use href="#cc-i-forward"/></svg></button>
             </div>
           </form>
           <div class="cc-composer-meta">
@@ -151,6 +160,14 @@
               <select id="cc-mode" aria-label="Run mode"><option value="battle">War Room · Battle</option><option value="village">War Room · Village</option><option value="discussion">Debate a question</option><option value="project" disabled>Build in this project</option></select>
             </label>
             <button id="cc-branch" data-action="git" title="Open source control" hidden><svg><use href="#cc-i-branch"/></svg><span></span></button>
+          </div>
+          <div class="cc-kit cc-war-only" aria-label="Planning tools">
+            <h2 class="cc-compose-heading">Planning tools</h2>
+            <div class="cc-kit-grid">
+              <button type="button" data-tool="team-button"><span class="cc-tile-icon"><svg><use href="#cc-i-council"/></svg></span><span><strong>Council team</strong><small>Seats, rounds &amp; budget</small></span></button>
+              <button type="button" data-tool="village-data"><span class="cc-tile-icon"><svg><use href="#cc-i-castle"/></svg></span><span><strong>Village data</strong><small>Import your village</small></span></button>
+              <button type="button" data-tool="rail-memory"><span class="cc-tile-icon"><svg><use href="#cc-i-book"/></svg></span><span><strong>War journal</strong><small>Rules &amp; past attacks</small></span></button>
+            </div>
           </div>
           <p id="cc-status" role="status"></p>
         </div>
@@ -165,83 +182,102 @@
     <input type="search" id="cc-query" placeholder="Search by request…" aria-label="Search by request">
     <div id="cc-matches"></div>
   </dialog>
-  <dialog id="cc-team-dialog" class="cc-settings-window" aria-labelledby="cc-team-heading">
-    <form id="cc-team-form" class="cc-sw">
-      <nav class="cc-sw-nav" aria-label="War Room settings">
-        <h2 id="cc-team-heading">War Room</h2>
-        <button type="button" data-pane="team" aria-current="page"><svg><use href="#cc-i-council"/></svg>Team</button>
-        <button type="button" data-pane="accounts"><svg><use href="#cc-i-terminal"/></svg>Accounts</button>
-        <button type="button" data-pane="budget"><svg><use href="#cc-i-shield"/></svg>Budget &amp; limits</button>
-      </nav>
-      <div class="cc-sw-body">
-        <header class="cc-sw-head"><h3 id="cc-sw-title">Team</h3><button type="button" class="cc-icon" data-dismiss aria-label="Close"><svg><use href="#cc-i-close"/></svg></button></header>
-        <div class="cc-sw-scroll">
-          <section data-pane-body="team">
+  <dialog id="cc-settings-dialog" aria-labelledby="cc-settings-heading">
+    <header class="cc-pref-header"><h2 id="cc-settings-heading">Council settings</h2><button type="button" class="cc-icon" data-dismiss aria-label="Close settings" autofocus><svg><use href="#cc-i-close"/></svg></button></header>
+    <div class="cc-pref-scroll">
+      <h3 class="cc-pref-group">War Room</h3>
+      <details id="cc-pref-team" class="cc-pref" name="cc-preferences">
+        <summary><span><strong>Council team</strong><small>Assign models, choose a reviewer and set debate rounds.</small></span><svg aria-hidden="true"><use href="#cc-i-chevron"/></svg></summary>
+        <div class="cc-pref-content">
+          <form id="cc-team-form">
             <div class="cc-sw-group">
               <div class="cc-sw-row"><div><strong>How the team decides</strong><p>A judge has the final say, or every agent must agree.</p></div>
-                <div class="cc-seg" id="cc-judge-mode" role="radiogroup" aria-label="Decision mode"><button type="button" role="radio" data-value="judge">Chief Reviewer judges</button><button type="button" role="radio" data-value="consensus">No judge · consensus</button></div></div>
+                <div class="cc-seg" id="cc-judge-mode" role="radiogroup" aria-label="Decision mode"><button type="button" role="radio" data-value="judge">Reviewer decides</button><button type="button" role="radio" data-value="consensus">Everyone agrees</button></div></div>
               <div class="cc-sw-row"><div><strong>Agents in the debate</strong><p id="cc-agents-note">1 planner + 1 critic</p></div>
                 <div class="cc-range"><input type="range" id="cc-agents" min="2" max="5" step="1" aria-label="Agents in the debate"><output id="cc-agents-out">2</output></div></div>
               <div class="cc-sw-row"><div><strong>Debate rounds</strong><p>Critique and revision rounds before the decision.</p></div>
                 <div class="cc-range"><input type="range" id="cc-rounds" min="1" max="3" step="1" aria-label="Debate rounds"><output id="cc-rounds-out">2</output></div></div>
-              <div class="cc-sw-row"><div><strong>Agents running at once</strong><p>Upper limit for parallel model calls in a run.</p></div>
+              <div class="cc-sw-row"><div><strong>Agents running at once</strong><p>How many models can work at the same time.</p></div>
                 <div class="cc-range"><input type="range" id="cc-parallel" min="1" max="8" step="1" aria-label="Agents running at once"><output id="cc-parallel-out">4</output></div></div>
             </div>
-            <h4 class="cc-sw-label">Seats</h4>
+            <h4 class="cc-sw-label">Model assignments</h4>
             <div class="cc-sw-group" id="cc-team-seats"></div>
-          </section>
-          <section data-pane-body="accounts" hidden>
-            <p class="cc-sw-intro">Each account is a separate sign-in. Seats can share one account (it runs several instances at once) or use different accounts of the same CLI side by side.</p>
-            <div id="cc-accounts"></div>
-          </section>
-          <section data-pane-body="budget" hidden>
-            <div class="cc-sw-group">
-              <div class="cc-sw-row"><div><strong>Max model calls per run</strong><p>The run stops cleanly when it reaches this.</p></div>
-                <div class="cc-range"><input type="range" id="cc-calls" min="6" max="80" step="2" aria-label="Max model calls"><output id="cc-calls-out">24</output></div></div>
-              <div class="cc-sw-row"><div><strong>Token budget per run</strong><p>Counted from provider usage where available.</p></div>
-                <div class="cc-range"><input type="range" id="cc-tokens" min="20000" max="1000000" step="10000" aria-label="Token budget"><output id="cc-tokens-out">150k</output></div></div>
-              <div class="cc-sw-row"><div><strong>Reasoning</strong><p>High asks thinking models to reason longer on every seat.</p></div>
-                <div class="cc-seg" id="cc-reasoning" role="radiogroup" aria-label="Reasoning"><button type="button" role="radio" data-value="standard">Standard</button><button type="button" role="radio" data-value="high">High</button></div></div>
-            </div>
-          </section>
+          </form>
         </div>
-        <footer class="cc-sw-foot"><span id="cc-team-error" role="status"></span><button type="button" data-dismiss class="cc-ghost">Cancel</button><button value="save" class="cc-primary">Save</button></footer>
-      </div>
-    </form>
-  </dialog>
-  <dialog id="cc-memory-dialog" class="cc-wide" aria-labelledby="cc-memory-heading">
-    <div class="cc-dialog-head"><h2 id="cc-memory-heading">War Room memory</h2><button class="cc-icon" data-dismiss aria-label="Close"><svg><use href="#cc-i-close"/></svg></button></div>
-    <h3>Player rules (every agent must obey; built-in rules are checked automatically)</h3>
-    <div id="cc-rules"></div>
-    <form id="cc-rule-form" class="cc-inline-form"><input id="cc-rule-text" placeholder="Add a rule, e.g. Never use Super Archer Blimp"><button>Add rule</button></form>
-    <h3>War schedule</h3>
-    <form id="cc-war-form" class="cc-inline-form"><label>Next war starts <input type="datetime-local" id="cc-war-next"></label>
-      <label><input type="checkbox" id="cc-war-cwl"> Clan War League (7 days)</label><button>Save schedule</button></form>
-    <h3>Player profile</h3>
-    <form id="cc-profile-form" class="cc-profile">
-      <div class="cc-inline-form"><input id="cc-player-tag" placeholder="#PLAYERTAG"><button type="button" id="cc-player-fetch">Fetch from Clash of Clans API</button></div>
-      <label>Town Hall <input type="number" id="cc-profile-th" min="1" max="18"></label>
-      <label>Army, hero levels and goals<textarea id="cc-profile-notes" rows="3" placeholder="e.g. Queen 85, Warden 60, goal: max offense for TH16"></textarea></label>
-      <p id="cc-player-summary"></p>
-      <button class="cc-primary">Save profile</button>
-    </form>
-    <h3>Past attacks</h3>
-    <div id="cc-attacks"></div>
+      </details>
+      <details id="cc-pref-budget" class="cc-pref" name="cc-preferences">
+        <summary><span><strong>Run limits & reasoning</strong><small>Set a budget for model calls, tokens and reasoning effort.</small></span><svg aria-hidden="true"><use href="#cc-i-chevron"/></svg></summary>
+        <div class="cc-pref-content">
+          <div class="cc-sw-group">
+            <div class="cc-sw-row"><div><strong>Max model calls per run</strong><p>The run stops cleanly when it reaches this.</p></div>
+              <div class="cc-range"><input type="range" id="cc-calls" min="6" max="80" step="2" aria-label="Max model calls"><output id="cc-calls-out">24</output></div></div>
+            <div class="cc-sw-row"><div><strong>Token budget per run</strong><p>Counts tokens reported by each provider.</p></div>
+              <div class="cc-range"><input type="range" id="cc-tokens" min="20000" max="1000000" step="10000" aria-label="Token budget"><output id="cc-tokens-out">150k</output></div></div>
+            <div class="cc-sw-row"><div><strong>Reasoning</strong><p>Choose how much effort each model spends on its answer.</p></div>
+              <div class="cc-seg" id="cc-reasoning" role="radiogroup" aria-label="Reasoning"><button type="button" role="radio" data-value="standard">Standard</button><button type="button" role="radio" data-value="high">High</button></div></div>
+          </div>
+        </div>
+      </details>
+      <details id="cc-pref-accounts" class="cc-pref" name="cc-preferences">
+        <summary><span><strong>Connected accounts</strong><small>Manage sign-ins and simultaneous sessions.</small></span><svg aria-hidden="true"><use href="#cc-i-chevron"/></svg></summary>
+        <div class="cc-pref-content">
+          <p class="cc-sw-intro">Models can share a signed-in account. Set how many instances each account can run at once.</p>
+          <div id="cc-accounts"></div>
+        </div>
+      </details>
+      <details id="cc-pref-journal" class="cc-pref" name="cc-preferences">
+        <summary><span><strong>Player profile & war journal</strong><small>Edit player rules, plan war dates and review past attacks.</small></span><svg aria-hidden="true"><use href="#cc-i-chevron"/></svg></summary>
+        <div class="cc-pref-content">
+          <h3>Player rules</h3>
+          <div id="cc-rules"></div>
+          <form id="cc-rule-form" class="cc-inline-form"><input id="cc-rule-text" aria-label="New player rule" placeholder="Add a rule, e.g. Never use Super Archer Blimp"><button>Add rule</button></form>
+          <h3>War schedule</h3>
+          <form id="cc-war-form" class="cc-inline-form"><label>Next war starts <input type="datetime-local" id="cc-war-next"></label>
+            <label><input type="checkbox" id="cc-war-cwl"> Clan War League (7 days)</label><button>Save schedule</button></form>
+          <h3>Player profile</h3>
+          <form id="cc-profile-form" class="cc-profile">
+            <div class="cc-inline-form"><input id="cc-player-tag" aria-label="Player tag" placeholder="#PLAYERTAG"><button type="button" id="cc-player-fetch">Fetch from Clash of Clans API</button></div>
+            <label>Town Hall <input type="number" id="cc-profile-th" min="1" max="18"></label>
+            <label>Army, hero levels and goals<textarea id="cc-profile-notes" rows="3" placeholder="e.g. Queen 85, Warden 60, goal: max offense for TH16"></textarea></label>
+            <p id="cc-player-summary"></p>
+            <button class="cc-primary">Save profile</button>
+          </form>
+          <h3>Past attacks</h3>
+          <div id="cc-attacks"></div>
+        </div>
+      </details>
+      <h3 class="cc-pref-group">Studio</h3>
+      <details id="cc-pref-models" class="cc-pref" name="cc-preferences">
+        <summary><span><strong>Coding models & API keys</strong><small>Choose the coding council and check its connection.</small></span><svg aria-hidden="true"><use href="#cc-i-chevron"/></svg></summary>
+        <div class="cc-pref-content">
+          <dl id="cc-seats"></dl>
+          <div class="cc-pref-actions"><button id="cc-configure">Choose models</button><button id="cc-test">Test judge connection</button><button id="cc-credentials">Manage API keys</button></div>
+        </div>
+      </details>
+      <details id="cc-pref-project" class="cc-pref" name="cc-preferences">
+        <summary><span><strong>Project testing</strong><small>Choose where tests run and configure the sandbox.</small></span><svg aria-hidden="true"><use href="#cc-i-chevron"/></svg></summary>
+        <div class="cc-pref-content">
+          <label class="cc-pref-field">Test environment<select id="cc-pref-access"><option value="sandbox">Isolated sandbox</option><option value="unrestricted">This computer</option></select></label>
+          <div class="cc-pref-actions"><button id="cc-sandbox">Configure sandbox image and command</button><button id="cc-trust" data-action="manageTrust" hidden>Restricted Mode · Manage workspace trust</button></div>
+        </div>
+      </details>
+      <details id="cc-pref-appearance" class="cc-pref" name="cc-preferences">
+        <summary><span><strong>Workspace appearance</strong><small>Change the color mode and accent colors.</small></span><svg aria-hidden="true"><use href="#cc-i-chevron"/></svg></summary>
+        <div class="cc-pref-content">
+          <button data-appearance id="cc-appearance-open">Edit appearance</button>
+        </div>
+      </details>
+    </div>
+    <div class="cc-pref-footer">
+      <p id="cc-settings-status" role="status"></p>
+      <button type="submit" form="cc-team-form" class="cc-primary">Save War Room settings</button>
+    </div>
   </dialog>
   <dialog id="cc-village-dialog" class="cc-wide" aria-labelledby="cc-village-heading">
     <div class="cc-dialog-head"><h2 id="cc-village-heading">Village data</h2><button class="cc-icon" data-dismiss aria-label="Close"><svg><use href="#cc-i-close"/></svg></button></div>
     <p class="cc-hint">Paste the in-game export (Settings → More Settings → Data Export → Copy), or describe builders, lab and heroes in plain text.</p>
-    <textarea id="cc-village-text" rows="10" placeholder='{"tag":"#…","buildings":[…]}'></textarea>
+    <textarea id="cc-village-text" aria-label="Village export or notes" rows="10" placeholder='{"tag":"#…","buildings":[…]}'></textarea>
     <label class="cc-switch"><input type="checkbox" id="cc-village-player"> Include player data fetched from the API</label>
     <footer><button id="cc-village-save" class="cc-primary">Attach</button></footer>
-  </dialog>
-  <dialog id="cc-settings-dialog" aria-labelledby="cc-settings-heading">
-    <div class="cc-dialog-head"><h2 id="cc-settings-heading">Council settings</h2><button class="cc-icon" data-dismiss aria-label="Close"><svg><use href="#cc-i-close"/></svg></button></div>
-    <h3>War Room</h3>
-    <button class="cc-setting" id="cc-war-team">Team, judge mode, rounds and budget</button><button class="cc-setting" id="cc-war-memory-open">Memory, rules and war schedule</button>
-    <h3>Coding council models</h3><dl id="cc-seats"></dl>
-    <button class="cc-setting" id="cc-configure">Choose models</button><button class="cc-setting" id="cc-test">Test judge connection</button>
-    <button class="cc-setting" id="cc-credentials">Provider API keys</button><button class="cc-setting" id="cc-sandbox">Sandbox settings</button>
-    <button class="cc-setting" id="cc-trust" data-action="manageTrust" hidden>Restricted Mode · Manage workspace trust</button>
   </dialog>
 </section>

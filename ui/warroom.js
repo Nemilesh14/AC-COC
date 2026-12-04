@@ -3,7 +3,10 @@
   if (!get('war')) return;
   const send = (action, value) => window.acCouncilHost.postMessage({type: 'council', action, value});
   const svgNS = 'http://www.w3.org/2000/svg';
-  const status = text => { get('status').textContent = text; };
+  const status = text => {
+    get('status').textContent = text;
+    if (get('settings-dialog').open) get('settings-status').textContent = text;
+  };
   let run = null, warConfig = null, memory = null, tab = 'map', currentRunId = null;
   let images = [], village = '', includePlayer = false;
   const assets = new Map();
@@ -237,7 +240,7 @@
     const checks = last(['blueprint'])?.ruleChecks || last(['schedule'])?.ruleChecks || last(['verdict'])?.value?.ruleChecks || [];
     if (checks.length) {
       box.append(el('h4', 'Chief Reviewer rule checks'));
-      const ul = el('ul'); for (const c of checks) ul.append(el('li', (c.ok ? '✓ ' : '✗ ') + c.rule + (c.note ? ' — ' + c.note : ''), c.ok ? 'cc-good' : 'cc-bad')); box.append(ul);
+      const ul = el('ul'); for (const c of checks) ul.append(el('li', (c.ok ? 'Passed · ' : 'Failed · ') + c.rule + (c.note ? ' — ' + c.note : ''), c.ok ? 'cc-good' : 'cc-bad')); box.append(ul);
     }
     const rules = (memory?.rules || []).filter(r => r.enabled);
     if (rules.length) { box.append(el('h4', 'Active player rules')); const ul = el('ul'); rules.forEach(r => ul.append(el('li', r.text))); box.append(ul); }
@@ -301,7 +304,7 @@
     ['economy', 'Upgrade & Economy', 'Plans builders, lab, heroes and loot.'],
     ['reviewer', 'Chief Reviewer', 'Verifies the result and writes the briefing.']
   ];
-  let catalog = null, draft = null, pane = 'team';
+  let catalog = null, draft = null;
   const isCli = p => p.endsWith('-cli');
   function parse(seat) {
     const raw = String(seat || 'ollama/'), cut = raw.indexOf('/');
@@ -336,13 +339,19 @@
       opt.onclick = () => { menu.hidePopover(); item.action ? item.action() : onChange(item.value); };
       menu.append(opt);
     }
-    get('team-dialog').append(menu);
+    get('settings-dialog').append(menu);
     const place = () => {
       const r = button.getBoundingClientRect(), h = Math.min(menu.scrollHeight, 300);
-      menu.style.minWidth = r.width + 'px'; menu.style.left = r.left + 'px';
+      menu.style.minWidth = r.width + 'px';
+      menu.style.maxWidth = (innerWidth - 16) + 'px';
+      menu.style.left = Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8)) + 'px';
       menu.style.top = (innerHeight - r.bottom > h + 12 ? r.bottom + 4 : Math.max(8, r.top - h - 4)) + 'px';
     };
-    button.onclick = () => { place(); menu.togglePopover(); (menu.querySelector('[aria-selected=true]') || menu.firstElementChild)?.focus(); };
+    button.onclick = () => {
+      if (!menu.togglePopover()) return;
+      place();
+      (menu.querySelector('[aria-selected=true]') || menu.firstElementChild)?.focus({preventScroll:true});
+    };
     button.onkeydown = e => { if (e.key === 'ArrowDown') { e.preventDefault(); button.click(); } };
     menu.onkeydown = e => {
       const opts = [...menu.children], i = opts.indexOf(document.activeElement);
@@ -378,16 +387,17 @@
       let extra = null;
       if (isCli(seat.provider)) {
         const accounts = cli?.accounts || [];
-        if (!accounts.some(a => a.id === seat.account)) seat.account = (accounts.find(a => a.signedIn) || accounts[0])?.id || '';
+        if (!seat.account) seat.account = (accounts.find(a => a.signedIn) || accounts[0])?.id || '';
         const chosen = accounts.find(a => a.id === seat.account);
         const items = accounts.map(a => ({value: a.id, label: a.label, note: a.signedIn ? 'Signed in' : 'Not signed in', warn: !a.signedIn}));
-        const faceItems = items.map(i => i.warn ? i : {...i, note: ''});
+        if (seat.account && !items.some(i => i.value === seat.account)) items.unshift({value:seat.account, label:seat.account});
         items.push({label: '+ Add another ' + (cli?.label || '') + ' account', action: () => { pendingAdd = {role, cli: seat.provider, known: accounts.map(a => a.id)}; send('warAccountAdd', {cli: seat.provider}); }});
         const acct = dropdown(items, seat.account, title + ' account', v => { seat.account = v; write(); render(); });
         acct.querySelector('.cc-dd-button .cc-dd-note')?.remove();
         fields.append(acct);
         const models = (cli?.models || ['default']).map(m => ({value: m, label: m === 'default' ? 'Default model' : m}));
-        if (!models.some(m => m.value === seat.model)) seat.model = 'default';
+        if (!seat.model) seat.model = 'default';
+        if (!models.some(m => m.value === seat.model)) models.unshift({value:seat.model, label:seat.model});
         fields.append(dropdown(models, seat.model, title + ' model', v => { seat.model = v; write(); }));
         if (!cli) extra = el('span', 'Loading…', 'cc-badge');
         else if (!cli.installed) extra = el('span', 'Not installed', 'cc-badge warn');
@@ -398,8 +408,9 @@
         } else if (chosen) extra = el('span', '● Ready', 'cc-ready');
       } else if (seat.provider === 'ollama') {
         fields.append(staticField('Runs on this PC'));
-        const list = catalog?.ollama?.length ? catalog.ollama : [seat.model].filter(Boolean);
-        if (!list.includes(seat.model)) seat.model = list[0] || '';
+        const list = [...(catalog?.ollama || [])];
+        if (seat.model && !list.includes(seat.model)) list.unshift(seat.model);
+        if (!seat.model) seat.model = list[0] || '';
         fields.append(dropdown(list.map(m => ({value: m, label: m})), seat.model, title + ' model', v => { seat.model = v; write(); }));
         if (catalog && !catalog.ollama?.length) extra = el('span', 'Ollama offline', 'cc-badge warn');
       } else {
@@ -418,7 +429,9 @@
         } else fields.append(dropdown(items, seat.model, title + ' model', v => { seat.model = v; write(); }));
       }
       if (extra) fields.append(extra); else fields.append(el('span'));
-      effortSlot.replaceChildren(seat.provider === 'gemini-cli' ? el('span', 'Effort set by Gemini', 'cc-muted-note') : effortBox);
+      effortSlot.replaceChildren();
+      if (seat.provider === 'gemini-cli') effortSlot.append(el('span', 'Effort set by Gemini', 'cc-muted-note'));
+      else effortSlot.append(el('span', 'Effort', 'cc-effort-label'), effortBox);
       write();
     };
     render();
@@ -467,14 +480,21 @@
     }
     box.append(el('p', 'Sign-in status updates automatically after you finish signing in.', 'cc-sw-intro'));
   }
-  function setPane(next) {
-    pane = next;
-    for (const b of get('team-dialog').querySelectorAll('[data-pane]')) b.toggleAttribute('aria-current', b.dataset.pane === pane);
-    for (const s of get('team-dialog').querySelectorAll('[data-pane-body]')) s.hidden = s.dataset.paneBody !== pane;
-    get('sw-title').textContent = {team: 'Team', accounts: 'Accounts', budget: 'Budget & limits'}[pane];
-    if (pane === 'accounts') renderAccounts();
+  const settings = get('settings-dialog');
+  let catalogTimer;
+  function refreshSettingsData() {
+    clearInterval(catalogTimer);
+    if (!settings.open) return;
+    if (get('pref-team').open || get('pref-accounts').open) {
+      if (get('pref-accounts').open) renderAccounts();
+      send('warCatalog');
+      catalogTimer = setInterval(() => send('warCatalog'), 4000);
+    }
   }
-  for (const b of get('team-dialog').querySelectorAll('[data-pane]')) b.onclick = () => setPane(b.dataset.pane);
+  for (const id of ['pref-team','pref-accounts']) get(id).addEventListener('toggle', refreshSettingsData);
+  get('pref-journal').addEventListener('toggle', () => {
+    if (settings.open && get('pref-journal').open) send('warMemory');
+  });
   function bindRange(id, fmt, onChange) {
     const r = get(id), o = get(id + '-out');
     const sync = () => { o.textContent = fmt(Number(r.value)); r.style.setProperty('--fill', ((r.value - r.min) / (r.max - r.min) * 100) + '%'); onChange?.(Number(r.value)); };
@@ -487,31 +507,49 @@
   });
   const syncRounds = bindRange('rounds', v => String(v)), syncParallel = bindRange('parallel', v => String(v));
   const syncCalls = bindRange('calls', v => String(v)), syncTokens = bindRange('tokens', v => Math.round(v / 1000) + 'k');
-  function openTeam(startPane = 'team') {
-    const c = warConfig; if (!c) return;
+  function loadTeamDraft() {
+    const c = warConfig;
+    for (const id of ['pref-team','pref-budget']) get(id).querySelector('.cc-pref-content').inert = !c;
+    if (!c) return;
     draft = {seats: {...c.seats}, effort: {...(c.effort || {})}, critics: c.critics || 1, reviewer: c.reviewer !== false, reasoning: c.reasoning || 'standard'};
     get('agents').value = draft.critics + 1; get('rounds').value = c.rounds; get('parallel').value = c.parallel || 4;
     get('calls').value = c.budget.maxCalls; get('tokens').value = c.budget.maxTokens;
     seg(get('judge-mode'), draft.reviewer ? 'judge' : 'consensus', v => { draft.reviewer = v === 'judge'; syncAgents(); });
     seg(get('reasoning'), draft.reasoning, v => { draft.reasoning = v; });
     syncRounds(); syncParallel(); syncCalls(); syncTokens(); syncAgents();
-    get('team-error').textContent = '';
-    setPane(startPane);
-    send('warCatalog');
-    clearInterval(catalogTimer); catalogTimer = setInterval(() => send('warCatalog'), 4000);
-    if (!get('team-dialog').open) get('team-dialog').showModal();
   }
-  let catalogTimer = null, catalogKey = '';
-  get('team-dialog').addEventListener('close', () => { clearInterval(catalogTimer); for (const r of get('team-seats').children) r.cleanup?.(); });
+  function openSettings(section) {
+    if (!settings.open) {
+      loadTeamDraft();
+      settings.querySelectorAll('details[open]').forEach(item => { item.open = false; });
+      get('settings-status').textContent = '';
+      settings.showModal();
+      settings.querySelector('.cc-pref-scroll').scrollTop = 0;
+    }
+    if (section) {
+      const item = get('pref-' + section);
+      item.open = true;
+      item.querySelector('summary').focus({preventScroll:true});
+      item.scrollIntoView({block:'start'});
+    }
+  }
+  function openTeam() { openSettings('team'); }
+  let catalogKey = '';
+  settings.addEventListener('close', () => {
+    if (settings.open) return;
+    clearInterval(catalogTimer);
+    pendingAdd = null;
+    draft = null;
+    for (const row of get('team-seats').children) row.cleanup?.();
+  });
   get('team-form').onsubmit = event => {
     event.preventDefault();
+    if (!draft) return;
     const missing = Object.entries(draft.seats).find(([role, seat]) => { const p = parse(seat); return !p.model || (isCli(p.provider) && !p.account); });
-    if (missing) { get('team-error').textContent = 'Choose a model' + (isCli(parse(missing[1]).provider) ? ' and account' : '') + ' for ' + missing[0] + '.'; return; }
+    if (missing) { get('settings-status').textContent = 'Choose a model' + (isCli(parse(missing[1]).provider) ? ' and account' : '') + ' for ' + missing[0] + '.'; return; }
     send('warSettings', {seats: draft.seats, effort: draft.effort, critics: draft.critics, rounds: +get('rounds').value, parallel: +get('parallel').value,
       reviewer: draft.reviewer, reasoning: draft.reasoning, budget: {maxCalls: +get('calls').value, maxTokens: +get('tokens').value}});
-    get('team-dialog').close();
   };
-  get('war-team').onclick = () => { get('settings-dialog').close(); openTeam(); };
   get('team-button').onclick = () => {
     const scope = document.getElementById('council').dataset.scope;
     if (scope === 'battle' || scope === 'village') openTeam(); else send('configure');
@@ -539,13 +577,12 @@
     if (!memory.attacks.length) attacks.append(el('p', 'No attacks planned yet.', 'cc-empty'));
     for (const a of memory.attacks) {
       const strategy = (() => { try { return JSON.parse(a.plan).strategy; } catch { return ''; } })();
-      attacks.append(el('div', new Date(a.created).toLocaleDateString() + ' · ' + (a.stars == null ? 'result not recorded' : a.stars + '★ ' + a.destruction + '%') + ' · ' + (strategy || '').slice(0, 120) + (a.notes ? ' — ' + a.notes : ''), 'cc-attack' + (a.stars != null && a.stars < 2 ? ' cc-bad' : '')));
+      attacks.append(el('div', new Date(a.created).toLocaleDateString() + ' · ' + (a.stars == null ? 'result not recorded' : a.stars + (a.stars === 1 ? ' star · ' : ' stars · ') + a.destruction + '%') + ' · ' + (strategy || '').slice(0, 120) + (a.notes ? ' — ' + a.notes : ''), 'cc-attack' + (a.stars != null && a.stars < 2 ? ' cc-bad' : '')));
     }
     renderChips();
   }
-  function openMemory() { send('warMemory'); get('memory-dialog').showModal(); }
+  function openMemory() { openSettings('journal'); }
   get('rail-memory').onclick = openMemory;
-  get('war-memory-open').onclick = () => { get('settings-dialog').close(); openMemory(); };
   get('rule-form').onsubmit = event => {
     event.preventDefault();
     const t = get('rule-text').value.trim(); if (!t || !memory) return;
@@ -568,14 +605,23 @@
   window.addEventListener('message', ({data: m}) => {
     if (m.type === 'councilState') {
       const warScope = isWar(m.scope);
-      get('switch').childNodes[1].textContent = warScope ? 'War Room' : 'AI Council';
       get('team-button').querySelector('span').textContent = warScope ? 'War Room team' : (Object.values(m.config.seats).every(x => x.startsWith('ollama/')) ? 'Local council' : 'Council models');
       document.querySelector('#cc-welcome .cc-mark use')?.setAttribute('href', m.scope === ':battle:' ? '#cc-i-sword' : m.scope === ':village:' ? '#cc-i-castle' : '#cc-i-code');
       warConfig = m.warConfig || warConfig;
+      if (settings.open && !draft && warConfig) loadTeamDraft();
       const war = isWar(m.scope) && m.run;
       get('war').hidden = !war;
       if (!war) { run = null; return; }
+      const previous = run;
       run = m.run;
+      if (previous?.id === run.id && run.events.length > previous.events.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const arrived = run.events.slice(previous.events.length);
+        if (arrived.some(event => ['callout','blueprint','decision','schedule'].includes(event.kind))) {
+          get('war').querySelector('.cc-board-title svg').animate([
+            { transform:'scale(1)' }, { transform:'rotate(-7deg) scale(1.18)' }, { transform:'rotate(2deg) scale(1.04)' }, { transform:'none' }
+          ], { duration:420, easing:'ease-out' });
+        }
+      }
       if (run.id !== currentRunId) { currentRunId = run.id; setTab(run.config?.kind === 'village' ? 'timeline' : 'map'); }
       else render();
       if (!memory) send('warMemory');
@@ -589,14 +635,16 @@
         const added = catalog.clis.find(c => c.cli === pendingAdd.cli)?.accounts.find(a => !pendingAdd.known.includes(a.id));
         if (added) { const p = parse(draft.seats[pendingAdd.role]); p.account = added.id; draft.seats[pendingAdd.role] = compose(p); pendingAdd = null; }
       }
-      if (get('team-dialog').open) { if (pane === 'accounts') renderAccounts(); else renderSeats(); }
+      if (settings.open && draft) renderSeats();
+      if (settings.open && get('pref-accounts').open) renderAccounts();
     }
     if (m.type === 'warAsset' && m.asset) { assets.set(m.id + ':' + m.idx, m.asset); if (run?.id === m.id) render(); }
     if (m.type === 'warMemory') { memory = m.memory; renderMemory(); if (run) render(); }
     if (m.type === 'councilStarted') { images = []; village = ''; includePlayer = false; get('village-text').value = ''; renderChips(); }
   });
   window.ccWar = {
+    liveBriefing: () => last(['blueprint'])?.briefing || '',
     attachments: () => ({images, village, notes: '', player: includePlayer ? memory?.profile?.player || null : null}),
-    openTeam, openMemory
+    openSettings, openTeam, openMemory
   };
 })();

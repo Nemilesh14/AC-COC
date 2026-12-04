@@ -21,14 +21,15 @@ The portable installation stores Council runs under `data/user-data/User/globalS
 
 ## Install and verify
 
-Run from this source folder on Windows. Close the Studio window before relaunching to pick up main-process changes.
+Close Studio and run from the repository root on Windows, using the path to your extracted Studio executable.
 
 ```powershell
-python integrate.py "..\AC Council Studio\AC Council Studio.exe"
-& "..\AC Council Studio\AC Council Studio.exe" (Get-Location).Path
+$studio = "C:\Apps\AC Council Studio\AC Council Studio.exe"
+py -3 integrate.py $studio
+& $studio (Get-Location).Path
 ```
 
-The parent workspace's `build_studio.py` calls the same installer for a rebuilt distribution. Edit the source here so changes survive integration.
+The [build script](build/build_studio.py) calls the same installer for a rebuilt distribution. Edit the source here so changes survive integration.
 
 The installed Studio was launched and checked on 2026-12-04. The UI exposed the Council composer and native window controls, the local service process started, and the model prompt, changes pane and search dialog opened. A paid model call, Docker coding run and tested-revision apply were outside this UI check. For changes touching execution, verify debate and project modes separately with configured providers and a disposable trusted Git repository.
 
@@ -37,6 +38,12 @@ The installed Studio was launched and checked on 2026-12-04. The UI exposed the 
 Studio now opens in War Room · Battle. Engine: `runtime/warroom.js` (shares the Council `runs`/`events` tables; adds `war_memory`, `war_assets`, `war_attacks`). Army rules: `runtime/gamedata.js`. CoC API/export: `runtime/coc.js`. UI: `ui/warroom.{js,css}` plus markup in `ui/home.html`. Controller actions are prefixed `war*` in `runtime/home.cjs`; service methods have the same names in `runtime/service.cjs`.
 
 Checks run: `node --test test/warroom.test.js` (engine with a scripted model: both modes, guardrail revision loops, army validation, consensus failure, budget stop, pause/override/stop). In the installed Studio, real local-model runs were made in both modes: Battle with a text-described TH13 base, and Village with a war 20 h away. Not yet exercised: a real base screenshot, the Clash of Clans API (it needs an IP-registered token), and hosted models.
+
+## USB capture and coaching
+
+`runtime/usb-live.cjs` captures Android screenshots with ADB and manages the coaching session. The adapter in `desktop/main.cjs` resizes each image and encodes it as JPEG before calling the selected hosted provider. The [USB replay](docs/media/clash-usb-replay.gif) shows six frames captured from a physical phone over 25 seconds on 2026-12-04.
+
+Run `node --test test/warroom.test.js test/usb-live.test.js` with Node.js 24. The USB tests inject captures and model responses to exercise callouts, on-demand questions, error handling and stopping a session. End-to-end hosted advice on a live phone remains unverified.
 
 ## Keeping this current
 

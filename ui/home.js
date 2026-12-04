@@ -170,6 +170,7 @@
   let repo = null;
   let hasWorkspace = false;
   let scope = 'discussion';
+  let homeScope = 'discussion';
   let starting = false;
   let previousState;
   let navigation = [];
@@ -252,13 +253,43 @@
     else setMode(destination.scope);
   }
 
+  function chatAction(label, request, pathData) {
+    const button = element('button', null, 'cc-chat-action');
+    button.type = 'button';
+    button.title = label;
+    button.setAttribute('aria-label', label + ' ' + request);
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', pathData);
+    svg.append(path);
+    button.append(svg);
+    return button;
+  }
+
   function historyButton(run) {
-    const button = element('button', run.request, 'cc-history-row');
+    const button = element('button', null, 'cc-history-row');
+    button.append(element('span', run.request, 'cc-chat-title'));
     button.title = run.request;
     button.dataset.run = run.id;
     if (run.id === activeId) button.setAttribute('aria-current', 'page');
     button.onclick = () => selectRun(run);
-    return button;
+    const row = element('div', null, 'cc-chat-actions');
+    const pin = chatAction(run.pinned ? 'Unpin chat' : 'Pin chat', run.request,
+      'm16 3 5 5-3 1-3 5v3l-2 2-8-8 2-2h3l5-3z M9 15l-6 6');
+    pin.setAttribute('aria-pressed', String(!!run.pinned));
+    pin.onclick = () => send('pinChat', {id:run.id, scope:run.scope, pinned:!run.pinned});
+    const remove = chatAction('Delete chat', run.request,
+      'M4 6h16 M9 6V4h6v2 M6 6l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13 M10 10v7 M14 10v7');
+    remove.disabled = ['running','paused'].includes(run.state);
+    if (remove.disabled) remove.title = 'Finish or stop this chat before deleting it';
+    remove.onclick = () => send('deleteChat', {id:run.id, scope:run.scope});
+    const tools = element('div', null, 'cc-chat-tools');
+    tools.append(pin, remove);
+    row.append(button, tools);
+    return row;
   }
 
   function renderSearch() {
@@ -271,13 +302,14 @@
   function renderHistory(m) {
     const current = m.runs.map(run => ({...run,scope}));
     const other = (m.otherRuns || []).map(run => ({...run,scope:scopeNames[run.repo] || 'project'}));
-    const rows = current.concat(other);
-    const key = JSON.stringify([activeId, rows.map(run => [run.id, run.scope, run.request])]);
+    const rows = current.concat(other).sort((a,b) => b.pinned - a.pinned);
+    const key = JSON.stringify([activeId, rows.map(run => [run.id, run.scope, run.request, run.pinned, run.state])]);
     if (key === historyKey) return;
     historyKey = key;
     history = rows;
-    get('unscoped-heading').hidden = !rows.length;
-    get('chats').replaceChildren(...rows.map(historyButton));
+    const recent = rows.filter(run => run.scope !== 'project');
+    get('unscoped-heading').hidden = !recent.length;
+    get('chats').replaceChildren(...recent.map(historyButton));
     get('project-runs').replaceChildren(...rows.filter(run => run.scope === 'project').map(historyButton));
     if (get('search-dialog').open) renderSearch();
   }
@@ -298,10 +330,15 @@
   function updateState(m) {
     const run = m.run;
     repo = m.repo;
+    const access = m.testAccess === 'unrestricted' ? 'unrestricted' : 'sandbox';
+    get('access').value = get('pref-access').value = access;
+    get('access-label').textContent = access === 'unrestricted' ? 'Unrestricted' : 'Sandbox';
     scope = scopeNames[m.scope] || 'project';
+    if (scope === 'discussion' || scope === 'project') homeScope = scope;
     council.dataset.scope = scope;
     const name = repo?.split(/[\\/]/).filter(Boolean).at(-1);
     projectLabel.textContent = name || 'Open project';
+    get('project-list-toggle').closest('.cc-group-heading').querySelector('[data-action=openFolder]').hidden = !repo;
     get('project').title = repo || 'Open project folder';
     get('mode').querySelector('option[value="project"]').disabled = !repo;
     get('mode').value = scope;
@@ -328,17 +365,28 @@
     get('thread').hidden = !run;
     council.classList.toggle('cc-in-thread', !!run);
     get('thread-title').textContent = run?.request || 'New task';
-    input.placeholder = {battle: 'Attach an enemy base screenshot and describe the war target…', village: 'What should the village do next? Attach the data export…'}[scope]
-      || (run ? 'Start a new council task' : (repo ? 'Describe a task for this project' : 'Describe a task'));
-    if (scope === 'battle' || scope === 'village') {
-      get('greeting').textContent = scope === 'battle' ? 'Which base are we attacking?' : 'How should the village progress?';
-    } else if (name && scope === 'project') {
+    const copy = {
+      battle: ['Battle planning', 'The war room', 'Scout the enemy base and build an attack plan with your council.', 'Attack brief', 'Describe the enemy base, your army and the result you want…', 'Plan attack'],
+      village: ['Village planning', 'Village planner', 'Plan your next upgrades around builders, resources and the war schedule.', 'Village brief', 'Describe your village and what you want to upgrade…', 'Plan upgrades'],
+      discussion: ['Council workspace', 'Council chamber', 'Bring a question to the council for independent proposals and a decision.', 'Your question', 'What would you like the council to consider?', 'Start debate'],
+      project: ['Project workspace', 'Project workshop', 'Scope a coding task, compare proposals and review the tested changes.', 'Project task', 'Describe the change you want to make…', 'Start task']
+    }[scope];
+    get('hero-mode').textContent = copy[0];
+    get('greeting').textContent = copy[1];
+    if (scope === 'project' && name) {
       const project = element('button', name, 'cc-inline-project');
       project.title = 'Open project folder';
       project.onclick = requestProject;
-      get('greeting').replaceChildren('What should we build in ', project, '?');
-    } else {
-      get('greeting').textContent = 'What should we build?';
+      get('greeting').replaceChildren(project);
+    }
+    get('intro').textContent = copy[2];
+    get('brief-label').textContent = copy[3];
+    input.setAttribute('aria-label', copy[3]);
+    input.placeholder = copy[4];
+    get('start').querySelector('span').textContent = copy[5];
+    for (const [id, selected] of [['rail-battle', scope === 'battle'], ['rail-village', scope === 'village'], ['rail-home', ['project','discussion'].includes(scope)]]) {
+      if (selected) get(id).setAttribute('aria-current', 'page');
+      else get(id).removeAttribute('aria-current');
     }
     if (!run) return;
     const transcript = get('thread');
@@ -385,14 +433,20 @@
   };
   get('switch-code').onclick = () => { get('switcher').hidePopover(); input.focus(); };
   get('switch-home').onclick = () => { get('switcher').hidePopover(); show(false); };
-  get('rail-home').onclick = () => { window.ccReview?.close(); if(compact.matches)setSidebar(false); input.focus(); };
-  get('rail-history').onclick = () => get('find').click();
+  get('rail-home').onclick = () => {
+    window.ccReview?.close();
+    if (scope === 'battle' || scope === 'village') {
+      setMode(homeScope === 'project' && !repo ? 'discussion' : homeScope);
+      return;
+    }
+    if (compact.matches) setSidebar(false);
+    input.focus();
+  };
   get('rail-battle').onclick = () => { input.value = ''; updateSend(); setMode('battle'); };
   get('rail-village').onclick = () => { input.value = ''; updateSend(); setMode('village'); };
-  get('rail-review').onclick = () => { if(compact.matches)setSidebar(false); get('review-toggle').click(); };
   get('open').onclick = () => (repo || hasWorkspace)
     ? window.acCouncilHost.postMessage({type:'action',action:'explorer'}) : requestProject();
-  get('permissions').onclick = () => send('sandbox');
+  get('access').onchange = () => send('testAccess', get('access').value);
   get('review-toggle').onclick = () => {
     if (document.body.classList.contains('cc-review-open')) window.ccReview?.close();
     else window.ccReview?.open();
@@ -407,10 +461,14 @@
   };
   compact.addEventListener('change', () => setSidebar(!compact.matches));
   setSidebar(!compact.matches);
+  for (const tool of council.querySelectorAll('[data-tool]')) tool.onclick = () => get(tool.dataset.tool).click();
+  get('attach').onclick = () => get('attach-input').click();
   get('project').onclick = () => repo ? setMode('project') : requestProject();
   get('new').onclick = () => { input.value = ''; updateSend(); setMode(scope); };
   get('mode').onchange = () => setMode(get('mode').value);
-  get('settings').onclick = () => get('settings-dialog').showModal();
+  get('settings').onclick = () => window.ccWar.openSettings();
+  get('pref-access').onchange = () => send('testAccess', get('pref-access').value);
+  get('appearance-open').onclick = () => get('settings-dialog').close();
   get('find').onclick = () => {
     get('query').value = '';
     renderSearch();
@@ -428,8 +486,7 @@
   menu.onclick = () => menu.hidePopover();
   for (const action of ['configure','credentials','sandbox','apply','report','test']) {
     get(action).onclick = () => {
-      get('settings-dialog').close();
-      if (action === 'test') get('status').textContent = 'Checking judge connection…';
+      if (action === 'test') get('settings-status').textContent = 'Checking judge connection…';
       send(action);
     };
   }
@@ -456,8 +513,15 @@
       get('trust').hidden = m.workspaceTrusted !== false;
     }
     if (m.type === 'openCouncil') show(true);
+    if (m.type === 'chatDeleted') {
+      position -= navigation.slice(0, position + 1).filter(entry => entry.id === m.id).length;
+      navigation = navigation.filter(entry => entry.id !== m.id);
+    }
     if (m.type === 'councilState') updateState(m);
-    if (m.type === 'councilError' || m.type === 'councilInfo') get('status').textContent = m.text;
+    if (m.type === 'councilError' || m.type === 'councilInfo') {
+      get('status').textContent = m.text;
+      if (get('settings-dialog').open) get('settings-status').textContent = m.text;
+    }
     if (m.type === 'councilStarted' && input.value.trim() === m.request) input.value = '';
     if (m.type === 'councilStartFinished') {
       starting = false;

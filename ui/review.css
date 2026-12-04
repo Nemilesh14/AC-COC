@@ -1,11 +1,11 @@
 #cc-review {
   position:absolute; inset:46px 0 0 auto; z-index:2; width:var(--cc-review-width,clamp(300px,35vw,520px));
-  display:flex; flex-direction:column; min-width:0; background:var(--cc-bg); color:var(--cc-fg);
+  display:flex; flex-direction:column; min-width:0; background:var(--cc-raised); color:var(--cc-fg);
   border-left:1px solid var(--cc-line); font-size:13px;
 }
 .cc-review-header,.cc-review-source { flex:none; display:flex; align-items:center; padding:0 12px; gap:6px; border-bottom:1px solid var(--cc-line); }
-.cc-review-header { height:37px; }
-#council .cc-review-header h2 { font-size:13px; font-weight:600; margin-right:auto; }
+.cc-review-header { height:48px; }
+#council .cc-review-header h2 { font:500 22px/1.2 var(--cc-display); margin-right:auto; }
 #council .cc-review-header button { height:25px; width:25px; color:var(--cc-muted); }
 #council .cc-review-header svg { width:15px; height:15px; }
 .cc-review-source { min-height:38px; justify-content:space-between; }
@@ -21,8 +21,8 @@
 .cc-diff-path { flex:1; min-width:0; overflow-wrap:anywhere; }
 .cc-diff-stats { white-space:nowrap; font-size:11px; color:var(--cc-muted); }
 .cc-diff-add,.cc-diff-del { font-variant-numeric:tabular-nums; }
-.cc-diff-add { color:light-dark(#197345,#73c993); }
-.cc-diff-del { color:light-dark(#af3d39,#e28c86); }
+.cc-diff-add { color:var(--cc-positive); }
+.cc-diff-del { color:var(--cc-negative); }
 .cc-diff-content { overflow-x:auto; font:12px/1.6 Consolas,"Cascadia Mono",monospace; padding-bottom:6px; }
 .cc-diff-line { display:block; min-width:100%; width:max-content; white-space:pre; padding:0 12px; }
 .cc-diff-line.cc-diff-add { background:color-mix(in srgb,#328653 16%,transparent); }

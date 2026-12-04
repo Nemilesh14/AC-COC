@@ -1,17 +1,42 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>AC Council Studio</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AC Council Studio</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <link rel="stylesheet" href="../ui/review.css"><link rel="stylesheet" href="../ui/home.css"><link rel="stylesheet" href="../ui/warroom.css">
 <style>
-body { margin:0; background:#101010; color-scheme:dark }
+body { margin:0; background:transparent; color-scheme:dark }
 .cc-sidebar-top,.cc-topbar { app-region:drag }
+#council .cc-side-utilities { display:none }
 .cc-sidebar-top button,.cc-topbar button { app-region:no-drag }
-#council .cc-topbar { padding-right:150px }
-#cc-desktop-fields :is(input,select) { width:100%; font:inherit; padding:8px }
+#council .cc-topbar { padding-right:calc(100vw - env(titlebar-area-width,calc(100vw - 144px)) + 6px) }
+#cc-desktop-fields { margin-top:16px }
+#cc-desktop-fields :is(input,select) { width:100%; font:inherit; padding:8px; background:var(--cc-bg); border:1px solid var(--cc-line); border-radius:var(--cc-r-sm) }
+#cc-desktop-dialog:has(pre) { width:min(800px,calc(100vw - 24px)) }
+#council #cc-desktop-dialog button[value=accept] { background:var(--cc-send); color:var(--cc-send-ink) }
+@media(max-width:520px) { #council .cc-topbar { padding-right:6px } }
 #cc-desktop-fields select[multiple] { min-height:160px }
 #cc-desktop-fields pre { white-space:pre-wrap; overflow-wrap:anywhere }
 #cc-desktop-dialog form footer { display:flex; justify-content:flex-end; gap:8px; margin-top:12px }
 #cc-desktop-dialog form footer button { padding:6px 12px; background:var(--cc-selected) }
+#usb-live .cc-profile { margin:14px 0 }
+#council #usb-live select { border:1px solid var(--cc-line); border-radius:8px; background:var(--cc-bg); padding:6px 9px }
+#usb-live footer { gap:8px }
+#council #usb-stop { border:1px solid var(--cc-line); padding:6px 12px }
+#usb-live button:disabled { opacity:.45 }
+#usb-question { border-top:1px solid var(--cc-line); padding-top:12px }
+#usb-history { max-height:25vh; overflow:auto; padding:0; list-style:none }
+#usb-history li { padding:8px 0; border-top:1px solid var(--cc-line); overflow-wrap:anywhere }
 </style></head><body><main>{{COUNCIL}}</main>
+<details id="cc-pref-usb" class="cc-pref" name="cc-preferences">
+<summary><span><strong>Live USB coaching</strong><small>Choose a vision model and how often it receives a frame.</small></span><svg aria-hidden="true"><use href="#cc-i-chevron"/></svg></summary>
+<div class="cc-pref-content" id="usb-live">
+<p class="cc-hint">Connect your Android phone and authorize USB debugging. While coaching is active, Studio sends screen captures to your hosted vision model.</p>
+<div class="cc-profile">
+<label>Hosted vision model <input id="usb-model" value="openai/gpt-4o-mini" spellcheck="false"></label>
+<label>Frame interval <select id="usb-seconds"><option value="3">3 seconds</option><option value="5" selected>5 seconds</option><option value="10">10 seconds</option></select></label>
+</div>
+<footer><button id="usb-stop" disabled>Stop</button><button id="usb-start" class="cc-primary">Start coaching</button></footer>
+<p id="usb-status" class="cc-hint" role="status"></p><ol id="usb-history" aria-label="Recent callouts" aria-live="polite"></ol>
+<form id="usb-question" class="cc-profile"><label>Ask about the current screen <input id="usb-text" maxlength="600" disabled></label><button id="usb-ask" class="cc-primary" disabled>Ask now</button></form>
+</div></details>
 <script src="../ui/review.js"></script><script src="../ui/home.js"></script><script src="../ui/warroom.js"></script><script src="window.js"></script>
 </body></html>

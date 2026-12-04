@@ -6,7 +6,7 @@ The source was the running Codex-mode window from the installed OpenAI.Codex 26.
 
 ## Comparison
 
-[Native Studio window](../demos/council-coding-workspace-window.png) · [Council workspace crop](../demos/council-coding-workspace.png)
+[Native Studio window](docs/media/council-coding-workspace-window.png) · [Council workspace crop](docs/media/council-coding-workspace.png)
 
 The full Studio screenshot is 1805 × 1083 physical pixels. The embedded Council workspace is 1805 × 974 physical pixels, or 1444 × 779.2 CSS pixels at 125% scaling. The screens have different window dimensions and show different projects. The comparison checks layout geometry, roles and surface colors. It does not establish screenshot pixel identity.
 

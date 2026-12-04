@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'nonce-__NONCE__';script-src 'nonce-__NONCE__'"><meta name="viewport" content="width=device-width, initial-scale=1"><style nonce="__NONCE__">
+
+:root { color-scheme:dark; --paper:#101815; --card:#192620; --text:#f3ecda; --muted:#acb9ad; --line:#394741; --action:#e2bd7e; --ink:#242317; }
+body.vscode-light,body.vscode-high-contrast-light { color-scheme:light; --paper:#f5f2e8; --card:#fbf9f3; --text:#20332b; --muted:#52665b; --line:#c7cbbd; --action:#78551e; --ink:#fff8e9; }
+* { box-sizing:border-box; }
+body { font:14px/1.55 'Segoe UI',sans-serif; padding:24px clamp(16px,4vw,48px); max-width:1060px; margin:auto; color:var(--text); background:radial-gradient(ellipse at 85% 0%,rgb(214 187 145 / 14%),transparent 65%),var(--paper); background-attachment:fixed; }
+header,nav,.row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+header { justify-content:space-between; border-bottom:1px solid var(--line); padding-bottom:16px; margin-bottom:20px; }
+h1,h2 { font:500 34px/1.15 Georgia,serif; letter-spacing:-.025em; margin:0; }
+h2 { font-size:24px; margin:24px 0 10px; }
+button,select,textarea { font:inherit; color:var(--text); background:var(--card); border:1px solid var(--line); border-radius:6px; padding:6px 10px; max-width:100%; }
+button,summary { cursor:pointer; }
+button:hover,select:hover { border-color:var(--action); }
+button.primary { background:var(--action); color:var(--ink); font-weight:600; }
+textarea { width:100%; min-height:92px; padding:12px; margin:6px 0; border-radius:10px; resize:vertical; }
+:focus-visible { outline:2px solid var(--action); outline-offset:2px; }
+.state { color:var(--muted); overflow-wrap:anywhere; }
+details { padding:10px 0; border-bottom:1px solid var(--line); }
+summary,label { font-weight:600; }
+pre { font:13px/1.55 Consolas,monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
+header,select,textarea { background:color-mix(in srgb,var(--card) 72%,transparent); backdrop-filter:blur(4px); }
+header { padding:14px; }
+@media(prefers-reduced-transparency:reduce),(forced-colors:active) { header,select,textarea { background:var(--card); backdrop-filter:none; } }
+[hidden] { display:none; }
+</style></head><body><header><h1>AI Council</h1><nav><button id="seats">Choose models</button><button id="key">API keys</button><button id="test">Test judge</button><button id="api">Local API</button></nav></header>
+<strong>Reasoning level · High</strong><div id="models" class="state"></div><h2>New request</h2><label for="request">What should the council build?</label><textarea id="request"></textarea><button class="primary" id="start">Select files and start</button>
+<h2>Run history</h2><select id="history" aria-label="Select a previous run"></select><h2 id="title"></h2><div class="row"><span id="state"></span><button id="report" hidden>Open decision report</button><button class="primary" id="apply" hidden>Apply tested change</button></div><section id="events" aria-label="Council activity"></section>
+<script nonce="__NONCE__">
+const api=acquireVsCodeApi(), el=id=>document.getElementById(id), send=(action,x={})=>api.postMessage({action,...x});
+for(const id of ['seats','key','test','api','report','apply'])el(id).onclick=()=>send(id);
+el('start').onclick=()=>send('start',{request:el('request').value});el('history').onchange=()=>send('select',{id:el('history').value});
+let shown=null,seen=0;
+window.addEventListener('message',({data})=>{if(data.type!=='state')return;
+el('models').textContent=Object.entries(data.settings.seats).map(([k,v])=>(k==='judge'?'Judge':'Agent '+k.toUpperCase())+' · '+v).join('     ');
+el('history').replaceChildren(new Option('Select a run',''),...data.runs.map(r=>new Option(r.request.slice(0,75)+' ('+r.state+')',r.id)));
+const run=data.run;el('history').value=run?.id||'';el('title').textContent=run?.request||'';el('state').textContent=run?.state||'';el('apply').hidden=run?.state!=='ready';el('report').hidden=!run;
+if(shown!==run?.id){shown=run?.id;seen=0;el('events').replaceChildren();}
+for(const e of (run?.events||[]).slice(seen)){const d=document.createElement('details'),s=document.createElement('summary'),p=document.createElement('pre');s.textContent=e.kind.toUpperCase()+'  '+(e.data.agent||e.data.reviewer||e.data.task||e.data.title||'');p.textContent=e.kind==='error'?e.data.message:JSON.stringify(e.data,null,2);d.append(s,p);d.open=['decision','error'].includes(e.kind);el('events').append(d);seen++;}
+});send('ready');
+</script></body></html>

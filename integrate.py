@@ -44,6 +44,14 @@ if 'const readCouncilUi' not in host:
   html = html.replace("{{COUNCIL_MARKUP}}", () => councilMarkup)
     .replace("{{COUNCIL_CSS}}", () => [readCouncilUi("review.css"), readCouncilUi("home.css")].join("\\n"))
     .replace("{{COUNCIL_JS}}", () => [readCouncilUi("review.js"), readCouncilUi("home.js")].join("\\n;\\n"));""")
+# Both renderer hosts share the same artwork and planning controls.
+if 'readCouncilUi("stronghold.svg")' not in host:
+    host = once(host, '() => readCouncilUi("review.html"));',
+                '() => readCouncilUi("review.html")).replace("{{COUNCIL_LANDSCAPE}}", () => readCouncilUi("stronghold.svg"));')
+    host = once(host, '[readCouncilUi("review.css"), readCouncilUi("home.css")]',
+                '[readCouncilUi("review.css"), readCouncilUi("home.css"), readCouncilUi("warroom.css"), readCouncilUi("workspace.css")]')
+    host = once(host, '[readCouncilUi("review.js"), readCouncilUi("home.js")]',
+                '[readCouncilUi("review.js"), readCouncilUi("home.js"), readCouncilUi("warroom.js")]')
 if "'ac.council'" not in host:
     host = once(host, "vscode.commands.registerCommand('ac.home',",
                 "vscode.commands.registerCommand('ac.council',()=>showHome()),vscode.commands.registerCommand('ac.home',")
@@ -76,6 +84,14 @@ if "const darkTheme =" not in host:
   await workbench.update('preferredLightColorTheme'""")
     host = once(host, "'preferredDarkColorTheme','AC Nightfall'", "'preferredDarkColorTheme',darkTheme")
     host = host.replace("?'AC Daylight':'AC Nightfall'", "?'AC Daylight':darkTheme")
+# Keep extension-owned workspace commands and user-selected appearance presets.
+html = (html.replace('Your workspace.<br><span>Your AI council.</span>', 'Workspace home')
+        .replace('<i data-lucide="messages-square"></i>', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path d="M3 4h13v10H9l-5 4v-4H3Zm16 4h2v11h-3v2l-4-3h-3"/></svg>')
+        .replace('START SOMETHING <span>01 — 03</span>', 'Workspace actions')
+        .replace('A fresh page for your code.', 'Create an untitled file.')
+        .replace('Back to the work that matters.', 'Choose a recently opened folder.')
+        .replace('Make the space your own', 'Appearance')
+        .replace('System theme. Your choice of colors.', 'Set the color mode and accents.'))
 outputs = {home / 'themes' / 'graphite.json': read(src/'themes'/'graphite.json'),
            manifest_path: manifest_text, controller: host, bundle: js, page: html}
 if "const setCouncilWindow =" not in host:
@@ -136,6 +152,8 @@ if exe.name == 'AC Council Studio.exe':
     # Studio also ships the original project-run extension. Its local API and
     # earlier history are still available from a dedicated palette command.
     project_ext = app / 'extensions' / 'ai-council'
+    outputs[project_ext/'README.md'] = read(src/'build/ai-council/README.md')
+    outputs[project_ext/'panel.html'] = read(src/'build/ai-council/panel.html')
     entry = project_ext / 'extension.js'
     project_host = read(entry)
     if "'aiCouncil.openProjectRuns'" not in project_host:
@@ -158,7 +176,8 @@ if exe.name == 'AC Council Studio.exe':
     for file in ('main.cjs','preload.cjs','window.js'):
         outputs[desktop/file] = read(src/'desktop'/file)
     markup = read(src/'ui/home.html').replace('{{COUNCIL_REVIEW}}', read(src/'ui/review.html'))
-    markup = '\n'.join(line for line in markup.splitlines() if 'data-action="extensions"' not in line)
+    markup = markup.replace('{{COUNCIL_LANDSCAPE}}', read(src/'ui/stronghold.svg'))
+    markup = '\n'.join(line for line in markup.splitlines() if 'data-action="extensions"' not in line and 'data-action="commands"' not in line)
     markup = markup.replace('title="Open project in the editor"', 'title="Open project folder"').replace('#cc-i-editor"', '#cc-i-folder"')
     markup = markup.replace('title="Commands" aria-label="Commands"', 'title="Council settings" aria-label="Council settings"')
     markup = markup.replace('Restricted Mode · Manage workspace trust', 'Trust this project')
@@ -196,4 +215,3 @@ for dest,content in outputs.items():
             f.write(data); tmp=f.name
         os.replace(tmp,dest)
 print('Council integrated into '+str(exe))
-

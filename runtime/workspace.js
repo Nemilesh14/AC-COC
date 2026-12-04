@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs/promises'), path=require('node:path'), os=require('node:os');
-const {execFile}=require('node:child_process'), {promisify}=require('node:util'), {randomUUID}=require('node:crypto');
+const {exec,execFile}=require('node:child_process'), {promisify}=require('node:util'), {randomUUID}=require('node:crypto');
 const run=promisify(execFile);
 async function cmd(bin,args,cwd,options={}) {
   try{return (await run(bin,args,{cwd,windowsHide:true,timeout:120000,maxBuffer:4*1024*1024,...options})).stdout;}
@@ -42,6 +42,13 @@ async function writeFiles(dir,scope,edits){
  await git(dir,'add','--',...seen);await git(dir,'commit','-m','AI Council task');return (await git(dir,'rev-parse','HEAD')).trim();
 }
 async function sandbox(dir,config,files=[]){
+ if(config.testAccess==='unrestricted'){
+  const {stdout,stderr}=await promisify(exec)(config.command,{
+   cwd:dir,windowsHide:true,timeout:120000,maxBuffer:4*1024*1024,
+   env:{...process.env,AC_COUNCIL_FILES:JSON.stringify(files)}
+  });
+  return (stdout+stderr).slice(-8000)||'Passed';
+ }
  const name='ac-test-'+randomUUID();
  if(!/^[A-Za-z0-9][A-Za-z0-9./_:@-]*$/.test(config.image)||!config.command?.trim())throw Error('Configure a local Docker image and test command.');
  let started=false;

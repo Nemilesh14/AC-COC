@@ -28,9 +28,10 @@ class Council{
    const owner=JSON.parse(row.config).hostPid;
    try{if(!owner)throw Error();process.kill(owner,0);}catch(e){if(e.code!=='EPERM')this.db.prepare("UPDATE runs SET state='interrupted' WHERE id=?").run(row.id);}
  }
+ this.db.exec('CREATE TABLE IF NOT EXISTS chat_pins(run_id TEXT PRIMARY KEY REFERENCES runs(id) ON DELETE CASCADE)');
  this.active=new Map();
  }
- list(repo){return this.db.prepare('SELECT id,request,state FROM runs WHERE repo=? ORDER BY rowid DESC').all(repo);}
+ list(repo){return this.db.prepare('SELECT id,request,state,EXISTS(SELECT 1 FROM chat_pins WHERE run_id=runs.id) AS pinned FROM runs WHERE repo=? ORDER BY pinned DESC,rowid DESC').all(repo);}
  read(id){const row=this.db.prepare('SELECT * FROM runs WHERE id=?').get(id);if(!row)throw Error('Unknown run.');return {...row,config:JSON.parse(row.config),events:this.db.prepare('SELECT seq,kind,data FROM events WHERE run_id=? ORDER BY seq').all(id).map(e=>({...e,data:JSON.parse(e.data)}))};}
  event(id,kind,data){this.db.prepare('INSERT INTO events(run_id,kind,data) VALUES (?,?,?)').run(id,kind,JSON.stringify(data));this.notify(id);}
  state(id,state,result=null){this.db.prepare('UPDATE runs SET state=?, result=? WHERE id=?').run(state,result,id);this.notify(id);}
