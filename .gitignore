@@ -1,0 +1,11 @@
+*.exe
+*.dll
+*.vsix
+*.zip
+*.sqlite*
+.env*
+__pycache__/
+data/
+worktrees/
+node_modules/
+
