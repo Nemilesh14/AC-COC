@@ -13,5 +13,8 @@
     "test": "node --test \"test/*.test.js\"",
     "test:e2e": "node --test --test-concurrency=1 \"e2e/*.e2e.js\"",
     "replay": "node demo/replay.js"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
   }
 }
