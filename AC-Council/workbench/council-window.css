@@ -1,0 +1,19 @@
+/* Council uses the whole client area while its workspace is active. */
+.monaco-workbench > .ac-council-window:has(> .webview-overlay-content[style*="visibility: visible"]),
+.monaco-workbench > .ac-council-window > .webview-overlay-content {
+  position: fixed !important;
+  inset: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  border-radius: 0 !important;
+  clip-path: none !important;
+}
+.monaco-workbench > .ac-council-window:has(> .webview-overlay-content[style*="visibility: visible"]) {
+  z-index: 30;
+}
+.monaco-workbench:has(> .ac-council-window > .webview-overlay-content[style*="visibility: visible"])
+  :is(.part.titlebar, .part.banner, .part.sidebar, .part.auxiliarybar, .part.activitybar, .part.panel, .part.statusbar, .part.editor) {
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+}

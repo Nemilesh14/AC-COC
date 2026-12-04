@@ -1,0 +1,392 @@
+(() => {
+  const get = id => document.getElementById('cc-' + id);
+  if (!get('war')) return;
+  const send = (action, value) => window.acCouncilHost.postMessage({type: 'council', action, value});
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const status = text => { get('status').textContent = text; };
+  let run = null, warConfig = null, memory = null, tab = 'map', currentRunId = null;
+  let images = [], village = '', includePlayer = false;
+  const assets = new Map();
+  const layers = {defenses: true, cc: true, traps: true, entry: true, funnel: true, spells: true, callouts: true};
+
+  function el(tag, text, cls) {
+    const n = document.createElement(tag);
+    if (text != null) n.textContent = text;
+    if (cls) n.className = cls;
+    return n;
+  }
+  function svg(tag, attrs, title) {
+    const n = document.createElementNS(svgNS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (title) { const t = document.createElementNS(svgNS, 'title'); t.textContent = title; n.append(t); }
+    return n;
+  }
+  const isWar = scope => scope === ':battle:' || scope === ':village:';
+  const last = (kinds, pred = () => true) => run?.events.findLast(e => kinds.includes(e.kind) && pred(e))?.data;
+
+  // ---------- attachments ----------
+  function shrink(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(Error('Could not read ' + file.name));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(Error(file.name + ' is not an image.'));
+        img.onload = () => {
+          const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(img.width * scale); canvas.height = Math.round(img.height * scale);
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          const url = canvas.toDataURL('image/jpeg', 0.88);
+          resolve({name: file.name, mime: 'image/jpeg', data: url.slice(url.indexOf(',') + 1)});
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+  function renderChips() {
+    const box = get('attachments');
+    const chips = images.map((img, i) => {
+      const chip = el('span', null, 'cc-chip');
+      const thumb = el('img'); thumb.src = 'data:' + img.mime + ';base64,' + img.data; thumb.alt = '';
+      const x = el('button', '×'); x.type = 'button'; x.title = 'Remove ' + img.name; x.setAttribute('aria-label', 'Remove ' + img.name);
+      x.onclick = () => { images.splice(i, 1); renderChips(); };
+      chip.append(thumb, el('span', img.name), x);
+      return chip;
+    });
+    if (village.trim()) {
+      const chip = el('span', null, 'cc-chip');
+      const x = el('button', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Remove village data');
+      x.onclick = () => { village = ''; get('village-text').value = ''; renderChips(); };
+      chip.append(el('span', 'Village data · ' + Math.round(village.length / 1024 * 10) / 10 + ' KB'), x);
+      chips.push(chip);
+    }
+    if (includePlayer && memory?.profile?.player) chips.push(el('span', 'Player · ' + memory.profile.player.name, 'cc-chip'));
+    box.replaceChildren(...chips);
+    box.hidden = !chips.length;
+  }
+  get('attach-input').onchange = async event => {
+    try {
+      for (const file of [...event.target.files].slice(0, 4 - images.length)) images.push(await shrink(file));
+      renderChips();
+    } catch (error) { status(error.message); }
+    event.target.value = '';
+  };
+  get('village-data').onclick = () => { get('village-text').value = village; get('village-dialog').showModal(); };
+  get('village-save').onclick = () => {
+    village = get('village-text').value; includePlayer = get('village-player').checked;
+    get('village-dialog').close(); renderChips();
+  };
+
+  // ---------- map ----------
+  function threatColor(t) { return t === 'high' ? 'var(--war-red)' : t === 'medium' ? 'var(--war-amber)' : 'var(--war-blue)'; }
+  function renderLayers() {
+    const box = get('war-layers');
+    if (box.childElementCount) return;
+    for (const [key, label] of Object.entries({defenses:'Defenses', cc:'Clan Castle', traps:'Trap zones', entry:'Entry', funnel:'Funnel', spells:'Spells', callouts:'Live calls'})) {
+      const l = el('label'); const c = el('input'); c.type = 'checkbox'; c.checked = layers[key];
+      c.onchange = () => { layers[key] = c.checked; renderMap(); };
+      l.append(c, ' ' + label); box.append(l);
+    }
+  }
+  function renderMap() {
+    renderLayers();
+    const overlay = get('war-svg'); overlay.replaceChildren();
+    const defs = svg('defs', {});
+    const marker = svg('marker', {id: 'cc-arrow', viewBox: '0 0 10 10', refX: 5, refY: 5, markerWidth: 4, markerHeight: 4, orient: 'auto-start-reverse'});
+    marker.append(svg('path', {d: 'M0 0 10 5 0 10Z', fill: 'var(--war-green)'})); defs.append(marker); overlay.append(defs);
+    const blueprint = last(['blueprint']);
+    const scout = blueprint ? {defenses: blueprint.defenses, clanCastle: blueprint.clanCastle} : last(['scout'])?.value || {};
+    const plan = blueprint?.plan || last(['revision', 'proposal'], e => e.data.agent === 'tactician')?.value || {};
+    const traps = blueprint?.trapZones || run.events.filter(e => e.kind === 'critique').flatMap(e => e.data.value?.trapZones || []);
+    const callouts = run.events.filter(e => e.kind === 'callout' && e.data.value?.x != null).map(e => e.data.value);
+    const label = (x, y, text, color) => {
+      const t = svg('text', {x: Math.min(97, x + 1.6), y: y - 1.2, fill: color, class: 'cc-war-label'}); t.textContent = text; overlay.append(t);
+    };
+    if (layers.traps) for (const z of traps) overlay.append(svg('circle', {cx: z.x, cy: z.y, r: Math.min(20, Math.max(2, Number(z.r) || 4)), class: 'cc-war-trap'}, 'Trap zone: ' + (z.note || '')));
+    if (layers.cc && scout.clanCastle) overlay.append(svg('circle', {cx: scout.clanCastle.x, cy: scout.clanCastle.y, r: Math.min(30, Math.max(4, Number(scout.clanCastle.radius) || 12)), class: 'cc-war-cc'}, 'Clan Castle range'));
+    if (layers.defenses) for (const d of scout.defenses || []) {
+      overlay.append(svg('circle', {cx: d.x, cy: d.y, r: d.threat === 'high' ? 2.2 : 1.6, fill: threatColor(d.threat), class: 'cc-war-def'}, d.type + (d.level ? ' L' + d.level : '') + ' · ' + (d.threat || '') + ' threat'));
+      if (d.threat === 'high') label(d.x, d.y, d.type, threatColor(d.threat));
+    }
+    if (layers.funnel && plan.funnel?.length) {
+      overlay.append(svg('polyline', {points: plan.funnel.map(f => f.x + ',' + f.y).join(' '), class: 'cc-war-funnel'}));
+      for (const f of plan.funnel) { overlay.append(svg('circle', {cx: f.x, cy: f.y, r: 1.4, class: 'cc-war-funnel-dot'}, f.note || 'Funnel')); }
+    }
+    if (layers.entry && plan.entry) {
+      const {x, y} = plan.entry;
+      const cx = 50, cy = 50, dx = cx - x, dy = cy - y, len = Math.hypot(dx, dy) || 1;
+      const sx = Math.max(1, Math.min(99, x - dx / len * 14)), sy = Math.max(1, Math.min(99, y - dy / len * 14));
+      overlay.append(svg('line', {x1: sx, y1: sy, x2: x, y2: y, class: 'cc-war-entry', 'marker-end': 'url(#cc-arrow)'}, 'Entry: ' + (plan.entry.direction || '')));
+      label(sx, sy, 'Entry', 'var(--war-green)');
+    }
+    if (layers.spells) plan.spells?.forEach((s, i) => {
+      overlay.append(svg('circle', {cx: s.x, cy: s.y, r: 3.2, class: 'cc-war-spell'}, (s.count || 1) + '× ' + s.spell + (s.timing ? ' — ' + s.timing : '')));
+      const t = svg('text', {x: s.x, y: s.y + 1.1, class: 'cc-war-spell-text'}); t.textContent = String(i + 1); overlay.append(t);
+    });
+    if (layers.callouts) for (const c of callouts) overlay.append(svg('circle', {cx: c.x, cy: c.y, r: 2.6, class: 'cc-war-callout'}, c.call));
+    const img = get('war-img');
+    const asset = assets.get(run.id + ':0');
+    const hasImage = run.config?.images > 0;
+    img.hidden = !asset; get('war-noimg').hidden = hasImage;
+    get('war-map').classList.toggle('cc-war-grid', !hasImage);
+    if (asset && img.dataset.key !== run.id) { img.src = 'data:' + asset.mime + ';base64,' + asset.data; img.dataset.key = run.id; }
+    if (hasImage && !assets.has(run.id + ':0') && !assets.has(run.id + ':pending')) {
+      assets.set(run.id + ':pending', true);
+      send('warAsset', {id: run.id, idx: 0});
+    }
+  }
+
+  // ---------- timeline ----------
+  function renderTimeline() {
+    const box = get('war-timeline'); box.replaceChildren();
+    const sched = last(['schedule']) || last(['revision', 'proposal'], e => e.data.agent === 'economy')?.value;
+    const guard = last(['guardrail']) || {};
+    if (!sched?.items?.length) { box.append(el('p', run.config?.kind === 'battle' ? 'Upgrade timelines come from Village runs. Switch to War Room · Village.' : 'Waiting for the Economy agent…', 'cc-empty')); return; }
+    const windows = sched.windows || guard.windows || [];
+    const busy = sched.busy || [];
+    const bad = new Set((sched.violations || guard.violations || []).map(v => v.item));
+    const horizon = Math.max(72, ...sched.items.map(i => i.startHours + i.durationHours), ...windows.map(w => w.end), ...busy.map(b => b.remainingHours)) * 1.04;
+    const pct = h => (Math.max(0, h) / horizon * 100).toFixed(2) + '%';
+    const axis = el('div', null, 'cc-tl-axis');
+    const step = horizon > 24 * 10 ? 48 : 24;
+    for (let h = 0; h < horizon; h += step) {
+      const tick = el('span', h === 0 ? 'Now' : (h / 24) + 'd'); tick.style.left = pct(h); axis.append(tick);
+    }
+    box.append(axis);
+    const tracks = [...new Set([...busy.map(b => b.track), ...sched.items.map(i => i.track)])].sort();
+    for (const track of tracks) {
+      const row = el('div', null, 'cc-tl-row');
+      row.append(el('span', track.replace(/^builder/, 'Builder '), 'cc-tl-name'));
+      const lane = el('div', null, 'cc-tl-lane');
+      for (const w of windows) { const s = el('div', null, 'cc-tl-war'); s.style.left = pct(w.start); s.style.width = pct(w.end - w.start); s.title = w.label; lane.append(s); }
+      for (const b of busy.filter(b => b.track === track)) { const s = el('div', 'busy', 'cc-tl-busy'); s.style.left = '0'; s.style.width = pct(b.remainingHours); s.title = 'Busy for ' + b.remainingHours + 'h'; lane.append(s); }
+      for (const item of sched.items.filter(i => i.track === track)) {
+        const bar = el('div', item.target, 'cc-tl-bar cat-' + item.category + (bad.has(item.id) ? ' cc-tl-bad' : ''));
+        bar.style.left = pct(item.startHours); bar.style.width = 'max(4px,' + pct(item.durationHours) + ')';
+        bar.title = item.target + ' · ' + item.category + ' · starts in ' + item.startHours + 'h · ' + item.durationHours + 'h' + (item.cost ? ' · ' + item.cost : '') + (item.reason ? '\n' + item.reason : '');
+        lane.append(bar);
+      }
+      row.append(lane); box.append(row);
+    }
+    const legend = el('div', null, 'cc-tl-legend');
+    for (const [c, t] of [['hero','Hero'],['offense','Offense'],['lab','Lab'],['defense','Defense'],['resource','Resource'],['wall','Walls']]) legend.append(el('span', t, 'cat-' + c));
+    if (windows.length) legend.append(el('span', 'War window', 'cc-tl-war-key'));
+    box.append(legend);
+  }
+
+  // ---------- briefing ----------
+  function list(title, items, fmt) {
+    if (!items?.length) return [];
+    const ul = el('ul'); for (const x of items) ul.append(el('li', fmt(x)));
+    return [el('h4', title), ul];
+  }
+  function renderBriefing() {
+    const box = get('war-briefing'); box.replaceChildren();
+    const blueprint = last(['blueprint']), sched = last(['schedule']);
+    const decision = last(['decision']);
+    const plan = blueprint?.plan || last(['revision', 'proposal'], e => e.data.agent === 'tactician')?.value;
+    const draft = !decision;
+    box.append(el('p', draft ? 'Draft — the team is still debating.' : (decision.mode === 'consensus' ? 'Agreed by every agent (no-judge mode).' : 'Verified by the Chief Reviewer.'), 'cc-war-badge' + (draft ? '' : ' ok')));
+    const text = blueprint?.briefing || sched?.briefing || decision?.decision;
+    if (text) box.append(el('p', text, 'cc-war-brief'));
+    if (plan) {
+      box.append(...list('Army', plan.army, a => (a.count ?? '') + ' × ' + a.unit));
+      box.append(...list('Heroes', plan.heroes, h => h.hero + ' — ' + h.ability));
+      box.append(...list('Spells', plan.spells, s => (s.count || 1) + ' × ' + s.spell + (s.timing ? ' — ' + s.timing : '')));
+      box.append(...list('Raid callouts', blueprint?.callouts || plan.steps, s => (s.time ? s.time + '  ' : '') + s.call));
+      box.append(...list('Risks', plan.risks, r => r));
+    }
+    const s = sched || last(['revision', 'proposal'], e => e.data.agent === 'economy')?.value;
+    if (s) {
+      box.append(...list('Upgrade order', [...(s.items || [])].sort((a, b) => a.startHours - b.startHours), i => (i.startHours ? 'In ' + i.startHours + 'h' : 'Now') + ' · ' + i.track + ' · ' + i.target + (i.reason ? ' — ' + i.reason : '')));
+      box.append(...list('Magic items', s.magicItems, m => m.item + ': ' + m.use + (m.reason ? ' — ' + m.reason : '')));
+      if (s.lootPlan) box.append(el('h4', 'Loot plan'), el('p', s.lootPlan));
+    }
+    const calls = run.events.filter(e => e.kind === 'callout').map(e => e.data.value);
+    box.append(...list('Live callouts', calls.reverse(), c => '[' + (c.urgency || 'now') + '] ' + c.call + (c.why ? ' — ' + c.why : '')));
+  }
+
+  // ---------- guardrails & budget ----------
+  function meterRow(label, used, max) {
+    const row = el('div', null, 'cc-meter');
+    const bar = el('div'); const fill = el('span'); fill.style.width = Math.min(100, used / max * 100) + '%';
+    if (used / max > 0.85) fill.className = 'hot';
+    bar.append(fill); row.append(el('span', label), bar, el('span', used.toLocaleString() + ' / ' + max.toLocaleString()));
+    return row;
+  }
+  function renderGuard() {
+    const box = get('war-guard'); box.replaceChildren();
+    const cfg = run.config || {};
+    const meter = run.events.findLast(e => e.data?.meter)?.data.meter || {calls: 0, tokens: 0};
+    box.append(el('h4', 'Cost budget'), meterRow('Model calls', meter.calls, cfg.budget?.maxCalls || 1), meterRow('Tokens', meter.tokens, cfg.budget?.maxTokens || 1));
+    box.append(el('p', (cfg.reviewer === false ? 'No-judge mode: ' + ((cfg.critics || 1) + 1) + ' agents must agree.' : 'Judge mode: Chief Reviewer verifies.') + ' ' + (cfg.critics || 1) + ' critic(s), up to ' + (cfg.rounds || 2) + ' debate round(s).', 'cc-hint'));
+    const guards = run.events.filter(e => e.kind === 'guardrail');
+    if (guards.length) {
+      box.append(el('h4', 'Automatic rule checks'));
+      guards.forEach((g, i) => {
+        const v = g.data.violations || [];
+        const a = g.data.army;
+        const what = a ? 'Army check' + (a.capacity ? ' (' + a.housing + '/' + a.capacity + ' housing, ' + a.spellSpace + '/' + a.spellCapacity + ' spell space, TH' + a.townHall + ')' : ' (housing ' + a.housing + ')') : 'Schedule check';
+        box.append(el('p', what + ' ' + (i + 1) + ': ' + (v.length ? v.length + ' violation(s) — sent back for revision' : 'passed'), v.length ? 'cc-bad' : 'cc-good'));
+        const ul = el('ul'); v.forEach(x => ul.append(el('li', x.text))); if (v.length) box.append(ul);
+      });
+    }
+    const checks = last(['blueprint'])?.ruleChecks || last(['schedule'])?.ruleChecks || last(['verdict'])?.value?.ruleChecks || [];
+    if (checks.length) {
+      box.append(el('h4', 'Chief Reviewer rule checks'));
+      const ul = el('ul'); for (const c of checks) ul.append(el('li', (c.ok ? '✓ ' : '✗ ') + c.rule + (c.note ? ' — ' + c.note : ''), c.ok ? 'cc-good' : 'cc-bad')); box.append(ul);
+    }
+    const rules = (memory?.rules || []).filter(r => r.enabled);
+    if (rules.length) { box.append(el('h4', 'Active player rules')); const ul = el('ul'); rules.forEach(r => ul.append(el('li', r.text))); box.append(ul); }
+    const overrides = run.events.filter(e => e.kind === 'override');
+    if (overrides.length) { box.append(el('h4', 'Commander overrides')); const ul = el('ul'); overrides.forEach(o => ul.append(el('li', o.data.text))); box.append(ul); }
+  }
+
+  function setTab(next) {
+    tab = next;
+    for (const b of get('war').querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+    for (const p of get('war').querySelectorAll('[data-panel]')) p.hidden = p.dataset.panel !== tab;
+    render();
+  }
+  for (const b of get('war').querySelectorAll('[data-tab]')) b.onclick = () => setTab(b.dataset.tab);
+
+  function render() {
+    if (!run) return;
+    const active = run.state === 'running' || run.state === 'paused';
+    get('war-state').textContent = run.state;
+    get('war-state').dataset.state = run.state;
+    get('war-mode').textContent = (run.config?.kind === 'village' ? 'Village' : 'Battle') + (run.config?.reviewer === false ? ' · no-judge' : ' · judged');
+    get('war-pause').hidden = get('war-stop').hidden = get('war-override-form').hidden = !active;
+    get('war-pause').querySelector('span').textContent = run.state === 'paused' ? 'Resume' : 'Pause';
+    get('war-pause').querySelector('use').setAttribute('href', run.state === 'paused' ? '#cc-i-play' : '#cc-i-pause');
+    get('war-after').hidden = !(run.config?.kind === 'battle' && last(['blueprint']));
+    if (tab === 'map') renderMap();
+    if (tab === 'timeline') renderTimeline();
+    if (tab === 'briefing') renderBriefing();
+    if (tab === 'guard') renderGuard();
+  }
+
+  get('war-pause').onclick = () => send(run?.state === 'paused' ? 'warResume' : 'warPause');
+  get('war-stop').onclick = () => send('warStop');
+  get('war-override-form').onsubmit = event => {
+    event.preventDefault();
+    const value = get('war-override').value.trim();
+    if (value) { send('warOverride', value); get('war-override').value = ''; }
+  };
+  get('war-frame').onchange = async event => {
+    const file = event.target.files[0]; event.target.value = '';
+    if (!file) return;
+    try { send('warCallout', {frame: await shrink(file)}); } catch (error) { status(error.message); }
+  };
+  get('war-outcome').onsubmit = event => {
+    event.preventDefault();
+    send('warOutcome', {stars: Number(get('war-stars').value), destruction: Number(get('war-pct').value), notes: get('war-notes').value});
+    status('Result saved. Future plans will learn from it.');
+  };
+
+  // ---------- team dialog ----------
+  const roles = [['scout','Scout (needs a vision model)'],['tactician','Battle Tactician'],['critic','Critic'],['critic2','Critic 2 (optional)'],['critic3','Critic 3 (optional)'],['economy','Upgrade & Economy'],['reviewer','Chief Reviewer (judge)']];
+  function bindRange(id, fmt = v => v) { const r = get(id), o = get(id + '-out'); const sync = () => { o.textContent = fmt(Number(r.value)); }; r.oninput = sync; return sync; }
+  const syncCritics = bindRange('critics'), syncRounds = bindRange('rounds'), syncCalls = bindRange('calls');
+  const syncTokens = bindRange('tokens', v => Math.round(v / 1000) + 'k');
+  function openTeam() {
+    const c = warConfig; if (!c) return;
+    const grid = get('team-seats'); grid.replaceChildren();
+    for (const [role, label] of roles) {
+      const l = el('label', null, 'cc-seat'); const i = el('input'); i.name = role; i.setAttribute('list', 'cc-model-list');
+      i.value = c.seats[role] || ''; i.placeholder = role.startsWith('critic') && role !== 'critic' ? 'same as Critic' : 'provider/model';
+      l.append(el('span', label), i); grid.append(l);
+    }
+    get('critics').value = c.critics; get('rounds').value = c.rounds; get('reviewer').checked = c.reviewer !== false;
+    get('reasoning').value = c.reasoning; get('calls').value = c.budget.maxCalls; get('tokens').value = c.budget.maxTokens;
+    syncCritics(); syncRounds(); syncCalls(); syncTokens();
+    get('team-dialog').showModal();
+  }
+  get('team-form').onsubmit = event => {
+    event.preventDefault();
+    const seats = {};
+    for (const input of get('team-seats').querySelectorAll('input')) if (input.value.trim()) seats[input.name] = input.value.trim();
+    send('warSettings', {seats, critics: +get('critics').value, rounds: +get('rounds').value, reviewer: get('reviewer').checked,
+      reasoning: get('reasoning').value, budget: {maxCalls: +get('calls').value, maxTokens: +get('tokens').value}});
+    get('team-dialog').close();
+  };
+  get('war-team').onclick = () => { get('settings-dialog').close(); openTeam(); };
+  get('team-button').onclick = () => {
+    const scope = document.getElementById('council').dataset.scope;
+    if (scope === 'battle' || scope === 'village') openTeam(); else send('configure');
+  };
+
+  // ---------- memory dialog ----------
+  function renderMemory() {
+    if (!memory) return;
+    const rules = get('rules'); rules.replaceChildren();
+    memory.rules.forEach((r, i) => {
+      const row = el('div', null, 'cc-rule');
+      const box = el('input'); box.type = 'checkbox'; box.checked = r.enabled; box.setAttribute('aria-label', 'Enable rule');
+      box.onchange = () => { memory.rules[i].enabled = box.checked; send('warRemember', {key: 'rules', value: memory.rules}); };
+      const del = el('button', 'Remove'); del.type = 'button';
+      del.onclick = () => { memory.rules.splice(i, 1); send('warRemember', {key: 'rules', value: memory.rules}); };
+      row.append(box, el('span', r.text), el('small', r.kind === 'text' ? 'agents' : 'auto-checked'), del);
+      rules.append(row);
+    });
+    if (memory.war.nextWar) { const d = new Date(memory.war.nextWar); get('war-next').value = new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); }
+    get('war-cwl').checked = !!memory.war.cwl;
+    const p = memory.profile || {};
+    get('player-tag').value = p.playerTag || ''; get('profile-th').value = p.townHall || ''; get('profile-notes').value = p.notes || '';
+    get('player-summary').textContent = p.player ? p.player.name + ' · TH' + p.player.townHall + ' · heroes ' + p.player.heroes.map(h => h.name + ' ' + h.level).join(', ') + ' · fetched ' + (p.fetched || '').slice(0, 16).replace('T', ' ') : '';
+    const attacks = get('attacks'); attacks.replaceChildren();
+    if (!memory.attacks.length) attacks.append(el('p', 'No attacks planned yet.', 'cc-empty'));
+    for (const a of memory.attacks) {
+      const strategy = (() => { try { return JSON.parse(a.plan).strategy; } catch { return ''; } })();
+      attacks.append(el('div', new Date(a.created).toLocaleDateString() + ' · ' + (a.stars == null ? 'result not recorded' : a.stars + '★ ' + a.destruction + '%') + ' · ' + (strategy || '').slice(0, 120) + (a.notes ? ' — ' + a.notes : ''), 'cc-attack' + (a.stars != null && a.stars < 2 ? ' cc-bad' : '')));
+    }
+    renderChips();
+  }
+  function openMemory() { send('warMemory'); get('memory-dialog').showModal(); }
+  get('rail-memory').onclick = openMemory;
+  get('war-memory-open').onclick = () => { get('settings-dialog').close(); openMemory(); };
+  get('rule-form').onsubmit = event => {
+    event.preventDefault();
+    const t = get('rule-text').value.trim(); if (!t || !memory) return;
+    memory.rules.push({id: 'r' + Date.now(), kind: 'text', text: t, enabled: true}); get('rule-text').value = '';
+    send('warRemember', {key: 'rules', value: memory.rules});
+  };
+  get('war-form').onsubmit = event => {
+    event.preventDefault();
+    const v = get('war-next').value;
+    send('warRemember', {key: 'war', value: {nextWar: v ? new Date(v).toISOString() : '', cwl: get('war-cwl').checked, days: get('war-cwl').checked ? 7 : 2}});
+    status('War schedule saved.');
+  };
+  get('profile-form').onsubmit = event => {
+    event.preventDefault();
+    send('warRemember', {key: 'profile', value: {...(memory?.profile || {}), playerTag: get('player-tag').value.trim(), townHall: Number(get('profile-th').value) || null, notes: get('profile-notes').value}});
+    status('Profile saved.');
+  };
+  get('player-fetch').onclick = () => { const tag = get('player-tag').value.trim(); if (tag) send('warPlayer', tag); };
+
+  window.addEventListener('message', ({data: m}) => {
+    if (m.type === 'councilState') {
+      const warScope = isWar(m.scope);
+      get('switch').childNodes[1].textContent = warScope ? 'War Room' : 'AI Council';
+      get('team-button').querySelector('span').textContent = warScope ? 'War Room team' : (Object.values(m.config.seats).every(x => x.startsWith('ollama/')) ? 'Local council' : 'Council models');
+      document.querySelector('#cc-welcome .cc-mark use')?.setAttribute('href', m.scope === ':battle:' ? '#cc-i-sword' : m.scope === ':village:' ? '#cc-i-castle' : '#cc-i-code');
+      warConfig = m.warConfig || warConfig;
+      const war = isWar(m.scope) && m.run;
+      get('war').hidden = !war;
+      if (!war) { run = null; return; }
+      run = m.run;
+      if (run.id !== currentRunId) { currentRunId = run.id; setTab(run.config?.kind === 'village' ? 'timeline' : 'map'); }
+      else render();
+      if (!memory) send('warMemory');
+    }
+    if (m.type === 'warAsset' && m.asset) { assets.set(m.id + ':' + m.idx, m.asset); if (run?.id === m.id) render(); }
+    if (m.type === 'warMemory') { memory = m.memory; renderMemory(); if (run) render(); }
+    if (m.type === 'councilStarted') { images = []; village = ''; includePlayer = false; get('village-text').value = ''; renderChips(); }
+  });
+  window.ccWar = {
+    attachments: () => ({images, village, notes: '', player: includePlayer ? memory?.profile?.player || null : null}),
+    openTeam, openMemory
+  };
+})();

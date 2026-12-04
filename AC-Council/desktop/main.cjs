@@ -1,0 +1,162 @@
+'use strict';
+const { app, BrowserWindow, Menu, ipcMain, dialog, shell, safeStorage } = require('electron');
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { randomUUID } = require('node:crypto');
+const { attach } = require('../runtime/home.cjs');
+
+app.setName('AC Council Studio');
+const profile = path.resolve(path.dirname(process.execPath), 'data/user-data');
+app.setPath('userData', path.join(profile, 'CouncilDesktop'));
+const storage = path.join(profile, 'User/globalStorage/ac-council.ac-workspace');
+fs.mkdirSync(storage, { recursive: true });
+const prefsFile = path.join(storage, 'desktop.json');
+let prefs = {};
+try { if (fs.existsSync(prefsFile)) prefs = JSON.parse(fs.readFileSync(prefsFile, 'utf8')); }
+catch { fs.copyFileSync(prefsFile, prefsFile + '.corrupt-' + Date.now()); }
+if (!prefs['council.settings']) {
+  const legacyPath = path.join(profile, 'User/globalStorage/state.vscdb');
+  if (fs.existsSync(legacyPath)) try {
+    const { DatabaseSync } = require('node:sqlite');
+    const db = new DatabaseSync(legacyPath, { readOnly: true });
+    try {
+      const row = db.prepare('SELECT value FROM ItemTable WHERE key = ?').get('ac-council.ac-workspace');
+      if (row) prefs['council.settings'] = JSON.parse(Buffer.from(row.value).toString())['council.settings'];
+    } finally { db.close(); }
+  } catch {}
+}
+function persist(key, value) {
+  const next = { ...prefs, [key]: value };
+  fs.writeFileSync(prefsFile + '.tmp', JSON.stringify(next), { mode: 0o600 });
+  fs.renameSync(prefsFile + '.tmp', prefsFile);
+  Object.assign(prefs, next);
+}
+function directory(candidate) {
+  if (!candidate || candidate.startsWith('-')) return;
+  try { if (fs.statSync(candidate).isDirectory()) return fs.realpathSync.native(candidate); } catch {}
+}
+function requestedFolder(args, cwd) {
+  return args.slice(1).filter(arg => !arg.startsWith('-')).map(arg => directory(path.resolve(cwd,arg))).find(Boolean);
+}
+let folder = requestedFolder(process.argv, process.cwd()) || directory(prefs.folder);
+const workspace = {
+  get workspaceFolders() { return folder ? [{ uri: { fsPath: folder } }] : []; },
+  get isTrusted() { return !!folder && (prefs.trusted || []).includes(folder); },
+  openTextDocument: async doc => doc
+};
+let win, receive;
+const subscriptions = [];
+const pending = new Map();
+function post(message) { if (win && !win.isDestroyed()) win.webContents.send('council:event', message); }
+function prompt(options) {
+  const id = randomUUID();
+  return new Promise(resolve => {
+    pending.set(id, resolve);
+    post({ type: 'desktopPrompt', id, ...options });
+  });
+}
+function state() { post({ type: 'state', folders: folder ? [folder] : [], workspaceTrusted: !folder || workspace.isTrusted }); }
+let queue = Promise.resolve();
+function enqueue(operation) {
+  queue = queue.then(operation).catch(err => post({ type: 'councilError', text: err.message }));
+}
+async function openDirectory(target) {
+  folder = target;
+  persist('folder', folder);
+  state();
+  await receive({ type: 'council', action: 'ready' });
+}
+const host = { workspace, window: {
+  async showInputBox({ title, value, password, validateInput }) {
+    let error;
+    do {
+      value = await prompt({ kind: 'input', title, value, password, error });
+      if (value == null) return;
+      error = validateInput?.(value);
+    } while (error);
+    return value;
+  },
+  showQuickPick: (items, options) => prompt({ kind: 'pick', items, ...options }),
+  async showWarningMessage(title, options, accept) {
+    const result = await dialog.showMessageBox(win, { type: 'question', message: title, buttons: ['Cancel', accept], cancelId: 0, defaultId: 0 });
+    if (result.response === 1) return accept;
+  },
+  showTextDocument: doc => post({ type: 'desktopReport', content: doc.content })
+}};
+async function handle(message) {
+  if (message.type === 'council') {
+    if (message.action === 'ready') state();
+    return receive(message);
+  }
+  if (message.type !== 'action') return;
+  switch (message.action) {
+    case 'openFolder': {
+      const result = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
+      if (result.canceled) return;
+      return openDirectory(directory(result.filePaths[0]));
+    }
+    case 'manageTrust':
+      if (!folder || !await host.window.showWarningMessage('Allow Council to run project tasks in ' + folder + '?', {}, 'Trust project')) return;
+      persist('trusted', [...new Set([...(prefs.trusted || []), folder])]);
+      break;
+    case 'explorer':
+      if (!folder) return handle({ type: 'action', action: 'openFolder' });
+      const error = await shell.openPath(folder);
+      if (error) throw Error(error);
+      return;
+    case 'terminal':
+      if (!workspace.isTrusted) throw Error('Trust this project in Council settings before opening a terminal.');
+      const terminal = spawn(path.join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'), ['-NoProfile', '-NoExit'], { cwd: folder, detached: true, stdio: 'ignore' });
+      terminal.on('error', err => post({ type: 'councilError', text: err.message }));
+      terminal.unref();
+      return;
+    default: return;
+  }
+  state();
+  await receive({ type: 'council', action: 'ready' });
+}
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', (_, args, cwd) => {
+    const target = requestedFolder(args,cwd);
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.focus();
+      if (target && target !== folder) enqueue(() => openDirectory(target));
+    } else if (target) folder = target;
+  });
+  app.whenReady().then(() => {
+    Menu.setApplicationMenu(null);
+    win = new BrowserWindow({
+      width: 1320, height: 860, minWidth: 540, minHeight: 400, show: false,
+      title: 'AC Council Studio', backgroundColor: '#101010', titleBarStyle: 'hidden',
+      titleBarOverlay: { color: '#101010', symbolColor: '#dddddd', height: 44 },
+      webPreferences: { preload: path.join(__dirname, 'preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: false }
+    });
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    win.webContents.on('will-navigate', event => event.preventDefault());
+    attach(host, {
+      globalStorageUri: { fsPath: storage }, subscriptions,
+      globalState: { get: (k, fallback) => prefs[k] ?? fallback, update: persist },
+      workspaceState: { get: k => prefs[JSON.stringify([folder,k])], update: (k,v) => persist(JSON.stringify([folder,k]),v) },
+      secrets: {
+        get: k => prefs[k] ? safeStorage.decryptString(Buffer.from(prefs[k], 'base64')) : undefined,
+        store: (k,v) => persist(k, safeStorage.encryptString(v).toString('base64'))
+      }
+    }, { onDidDispose: () => {}, webview: { postMessage: post, onDidReceiveMessage: fn => { receive = fn; } } });
+    ipcMain.on('council:action', (event,m) => {
+      if (event.senderFrame !== win.webContents.mainFrame || !m) return;
+      enqueue(() => handle(m));
+    });
+    ipcMain.on('council:reply', (event,id,value) => {
+      if (event.senderFrame !== win.webContents.mainFrame) return;
+      pending.get(id)?.(value);
+      pending.delete(id);
+    });
+    win.once('ready-to-show', () => { win.maximize(); win.show(); });
+    win.loadFile(path.join(__dirname,'index.html'));
+  });
+  app.on('window-all-closed', () => app.quit());
+  app.on('will-quit', () => subscriptions.forEach(item => item.dispose()));
+}

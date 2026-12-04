@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>AC Council Studio</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="../ui/review.css"><link rel="stylesheet" href="../ui/home.css"><link rel="stylesheet" href="../ui/warroom.css">
+<style>
+body { margin:0; background:#101010; color-scheme:dark }
+.cc-sidebar-top,.cc-topbar { app-region:drag }
+.cc-sidebar-top button,.cc-topbar button { app-region:no-drag }
+#council .cc-topbar { padding-right:150px }
+#cc-desktop-fields :is(input,select) { width:100%; font:inherit; padding:8px }
+#cc-desktop-fields select[multiple] { min-height:160px }
+#cc-desktop-fields pre { white-space:pre-wrap; overflow-wrap:anywhere }
+#cc-desktop-dialog form footer { display:flex; justify-content:flex-end; gap:8px; margin-top:12px }
+#cc-desktop-dialog form footer button { padding:6px 12px; background:var(--cc-selected) }
+</style></head><body><main>{{COUNCIL}}</main>
+<script src="../ui/review.js"></script><script src="../ui/home.js"></script><script src="../ui/warroom.js"></script><script src="window.js"></script>
+</body></html>

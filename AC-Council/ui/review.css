@@ -1,0 +1,32 @@
+#cc-review {
+  position:absolute; inset:46px 0 0 auto; z-index:2; width:var(--cc-review-width,clamp(300px,35vw,520px));
+  display:flex; flex-direction:column; min-width:0; background:var(--cc-bg); color:var(--cc-fg);
+  border-left:1px solid var(--cc-line); font-size:13px;
+}
+.cc-review-header,.cc-review-source { flex:none; display:flex; align-items:center; padding:0 12px; gap:6px; border-bottom:1px solid var(--cc-line); }
+.cc-review-header { height:37px; }
+#council .cc-review-header h2 { font-size:13px; font-weight:600; margin-right:auto; }
+#council .cc-review-header button { height:25px; width:25px; color:var(--cc-muted); }
+#council .cc-review-header svg { width:15px; height:15px; }
+.cc-review-source { min-height:38px; justify-content:space-between; }
+#cc-review-source { max-width:65%; background:var(--cc-bg); color:var(--cc-fg); border:0; cursor:pointer; }
+#cc-review-count { color:var(--cc-muted); font-size:12px; }
+#council #cc-review-status { margin:14px 12px; color:var(--cc-muted); }
+#cc-review-status:empty { display:none; }
+#cc-review-files { flex:1; min-height:0; overflow:auto; padding:0 0 12px; scrollbar-width:thin; }
+.cc-diff-file { border-bottom:1px solid var(--cc-line); }
+#council .cc-diff-file > summary { display:flex; gap:6px; align-items:center; min-height:34px; padding:6px 12px; border-radius:0; }
+.cc-diff-file > summary::before { content:'›'; color:var(--cc-muted); }
+.cc-diff-file[open] > summary::before { transform:rotate(90deg); }
+.cc-diff-path { flex:1; min-width:0; overflow-wrap:anywhere; }
+.cc-diff-stats { white-space:nowrap; font-size:11px; color:var(--cc-muted); }
+.cc-diff-add,.cc-diff-del { font-variant-numeric:tabular-nums; }
+.cc-diff-add { color:light-dark(#197345,#73c993); }
+.cc-diff-del { color:light-dark(#af3d39,#e28c86); }
+.cc-diff-content { overflow-x:auto; font:12px/1.6 Consolas,"Cascadia Mono",monospace; padding-bottom:6px; }
+.cc-diff-line { display:block; min-width:100%; width:max-content; white-space:pre; padding:0 12px; }
+.cc-diff-line.cc-diff-add { background:color-mix(in srgb,#328653 16%,transparent); }
+.cc-diff-line.cc-diff-del { background:color-mix(in srgb,#c0514a 14%,transparent); }
+.cc-diff-line.cc-diff-meta { color:var(--cc-muted); background:var(--cc-hover); }
+#council .cc-diff-note { padding:6px 12px; color:var(--cc-muted); font:12px/1.5 "Segoe UI",sans-serif; }
+@media(max-width:1000px){#cc-review{box-shadow:-8px 0 20px #0002;width:min(440px,100%);z-index:4;}}
