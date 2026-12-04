@@ -1,6 +1,9 @@
 'use strict';
 const {fork}=require('node:child_process'),fs=require('node:fs'),path=require('node:path');
 const warDefaults=require('./warroom').defaults;
+const agents=require('./agents');
+const {spawn:spawnProcess}=require('node:child_process');
+const {randomUUID:newId}=require('node:crypto');
 const SCOPES={discussion:':discussion:',battle:':battle:',village:':village:'};
 const defaults={seats:{judge:'ollama/qwen3:4b',a:'ollama/qwen3:4b-instruct',b:'ollama/gemma4:e2b'},image:'node:22-alpine',command:'npm test'};
 let controller;
@@ -13,6 +16,10 @@ function createController(host,context){
  let proc,view,next=1,selected,scope=':discussion:',repo=null,branch='';
  const calls=new Map(),config=()=>context.globalState.get('council.settings',defaults);
  const warConfig=()=>{const c=context.globalState.get('warroom.settings',{});return {...warDefaults,...c,seats:{...warDefaults.seats,...c.seats},budget:{...warDefaults.budget,...c.budget}};};
+ const accountsDir=path.join(context.globalStorageUri.fsPath,'accounts');
+ const accounts=()=>{const saved=context.globalState.get('warroom.accounts',[]);const pc=Object.keys(agents.CLIS).filter(cli=>!saved.some(a=>a.id==='pc-'+cli)).map(cli=>({id:'pc-'+cli,cli,label:'This PC login',dir:null,maxInstances:2}));return [...pc,...saved];};
+ const saveAccounts=list=>context.globalState.update('warroom.accounts',list);
+ const catalog=async()=>{let ollama=[];try{const r=await fetch('http://127.0.0.1:11434/api/tags',{signal:AbortSignal.timeout(3000)});ollama=(await r.json()).models.map(m=>m.name).sort();}catch{}return {clis:agents.status(accounts()),ollama};};
  const scopeOf=name=>name==='project'?repo:SCOPES[name]||':discussion:';
  const post=m=>view?.webview.postMessage(m);
  function call(method,args={}){
@@ -78,9 +85,25 @@ function createController(host,context){
   if(m.action==='sandbox'){const cfg=structuredClone(config());for(const [key,title] of [['image','Cached Docker image'],['command','Test command inside the sandbox']]){const value=await host.window.showInputBox({title,value:cfg[key]});if(!value?.trim())return;cfg[key]=value.trim();}await context.globalState.update('council.settings',cfg);}
   if(m.action==='credentials'){const provider=await host.window.showQuickPick(['openai','anthropic','google','coc'],{title:'Provider credential (coc = Clash of Clans API token)'});if(!provider)return;const key=await host.window.showInputBox({password:true,title:'Save '+provider+' API key',ignoreFocusOut:true});if(!key?.trim())return;await context.secrets.store('council.'+provider,key.trim());await call('key',{provider,key:key.trim()});}
   if(m.action==='test'){await call('test',{seat:config().seats.judge});view?.webview.postMessage({type:'councilInfo',text:'Judge connection verified.'});return;}
+  if(m.action==='warCatalog'){post({type:'warCatalog',catalog:await catalog()});return;}
+  if(m.action==='warAccountAdd'){const v=m.value||{};if(!agents.CLIS[v.cli])throw Error('Unknown CLI.');const id=v.cli.replace('-cli','')+'-'+newId().slice(0,6);
+   const list=context.globalState.get('warroom.accounts',[]);list.push({id,cli:v.cli,label:String(v.label||'').trim().slice(0,40)||agents.CLIS[v.cli].label+' account '+(list.filter(a=>a.cli===v.cli).length+1),dir:path.join(accountsDir,id),maxInstances:2});
+   await saveAccounts(list);post({type:'warCatalog',catalog:await catalog()});return;}
+  if(m.action==='warAccountUpdate'){const v=m.value||{};const all=accounts();const a=all.find(x=>x.id===v.id);if(!a)throw Error('Unknown account.');
+   if(v.maxInstances!=null)a.maxInstances=Math.min(8,Math.max(1,Number(v.maxInstances)||1));if(typeof v.label==='string'&&v.label.trim())a.label=v.label.trim().slice(0,40);
+   await saveAccounts(all.filter(x=>!x.id.startsWith('pc-')||x===a||context.globalState.get('warroom.accounts',[]).some(y=>y.id===x.id)));post({type:'warCatalog',catalog:await catalog()});return;}
+  if(m.action==='warAccountRemove'){const id=m.value;if(String(id).startsWith('pc-'))throw Error('The PC login cannot be removed.');
+   if(!await host.window.showWarningMessage('Remove this account from Studio? Its sign-in stays in its folder until you delete it.',{modal:true},'Remove account'))return;
+   await saveAccounts(context.globalState.get('warroom.accounts',[]).filter(a=>a.id!==id));post({type:'warCatalog',catalog:await catalog()});return;}
+  if(m.action==='warAccountLogin'){const a=accounts().find(x=>x.id===m.value);if(!a)throw Error('Unknown account.');const launch=agents.launcher(a.cli);if(!launch)throw Error(agents.CLIS[a.cli].label+' is not installed.');
+   const env={...agents.cleanEnv(process.env),...launch.env,...agents.accountEnv(a.cli,a)};if(!launch.env.ELECTRON_RUN_AS_NODE)delete env.ELECTRON_RUN_AS_NODE;
+   const child=spawnProcess(launch.file,[...launch.args,...agents.loginCommand(a.cli)],{env,detached:true,stdio:'ignore',windowsHide:false,cwd:a.dir||require('node:os').homedir()});
+   child.on('error',e=>post({type:'councilError',text:e.message}));child.unref();
+   post({type:'councilInfo',text:'Sign-in opened in a new window for '+a.label+'. Finish it there, then press Refresh.'});return;}
   if(m.action==='warSettings'){const v=m.value||{};const cur=warConfig();
-   const seats={...cur.seats};for(const [role,seat] of Object.entries(v.seats||{}))if(/^(ollama|openai|anthropic|google)\/\S+$/.test(seat))seats[role]=seat;
-   await context.globalState.update('warroom.settings',{seats,critics:Math.min(3,Math.max(1,Number(v.critics)||1)),reviewer:v.reviewer!==false,rounds:Math.min(3,Math.max(1,Number(v.rounds)||2)),
+   const seats={...cur.seats};for(const [role,seat] of Object.entries(v.seats||{}))if(/^(ollama|openai|anthropic|google|claude-cli|codex-cli|gemini-cli)\/\S+$/.test(seat))seats[role]=seat;
+   const effort={};for(const [role,e] of Object.entries(v.effort||{}))if(['low','medium','high'].includes(e))effort[role]=e;
+   await context.globalState.update('warroom.settings',{seats,effort,parallel:Math.min(8,Math.max(1,Number(v.parallel)||4)),critics:Math.min(4,Math.max(1,Number(v.critics)||1)),reviewer:v.reviewer!==false,rounds:Math.min(3,Math.max(1,Number(v.rounds)||2)),
      reasoning:v.reasoning==='high'?'high':'standard',budget:{maxCalls:Math.min(200,Math.max(4,Number(v.budget?.maxCalls)||24)),maxTokens:Math.min(5e6,Math.max(10000,Number(v.budget?.maxTokens)||150000))}});
    post({type:'councilInfo',text:'War Room settings saved.'});}
   if(m.action==='warMemory'){post({type:'warMemory',memory:await call('warMemory')});return;}
@@ -92,7 +115,7 @@ function createController(host,context){
   if(m.action==='warCallout'&&selected){post({type:'councilInfo',text:'Asking the Tactician for a callout…'});const c=await call('warCallout',{id:selected,frame:m.value?.frame,note:m.value?.note});post({type:'councilInfo',text:'Callout: '+c.call});}
   if(m.action==='start'&&(scope===':battle:'||scope===':village:')){
    const v=typeof m.value==='string'?{request:m.value}:m.value||{};const request=String(v.request||'').trim();if(!request)throw Error('Describe what the War Room should decide.');
-   const cfg=warConfig(),version=navigationVersion,kind=scope.slice(1,-1);
+   const cfg={...warConfig(),accounts:accounts()},version=navigationVersion,kind=scope.slice(1,-1);
    if(Object.values(cfg.seats).some(s=>!s.startsWith('ollama/'))&&!await host.window.showWarningMessage('Share this request, screenshots and village data with the configured hosted models?',{modal:true},'Start War Room'))return;
    const started=await call('warStart',{kind,request,attachments:v.attachments||{},config:cfg});
    if(version===navigationVersion)selected=started;

@@ -177,6 +177,18 @@ for part in ('runtime','ui'):
     dest.mkdir(parents=True,exist_ok=True)
     for source in (src/part).iterdir():
         if source.is_file():outputs[dest/source.name] = source.read_bytes()
+# Bundled agent CLIs (Codex, Gemini). Install them first with `npm install` in ./agents.
+agents_src = src / 'agents'
+if (agents_src / 'node_modules').is_dir():
+    import shutil
+    agents_dest = app / 'ac-council' / 'agents'
+    lock = agents_src / 'package-lock.json'
+    stamp = agents_dest / '.installed-lock'
+    if not stamp.exists() or (lock.exists() and stamp.read_bytes() != lock.read_bytes()):
+        shutil.copytree(agents_src, agents_dest, dirs_exist_ok=True)
+        if lock.exists(): stamp.write_bytes(lock.read_bytes())
+else:
+    print('Note: agents/node_modules is missing. Run `npm install` in ./agents to bundle Codex and Gemini CLIs.')
 for dest,content in outputs.items():
     data = content.encode('utf8') if isinstance(content, str) else content
     if not dest.exists() or dest.read_bytes()!=data:

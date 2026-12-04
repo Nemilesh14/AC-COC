@@ -15,7 +15,12 @@ AC War Room is a desktop app where a team of specialised AI agents scout enemy b
 | **Upgrade & Economy** | Prioritises builder, Laboratory, hero and equipment upgrades, magic items and the loot plan. |
 | **Chief Reviewer** | Final check against the evidence, the critiques, the player's rules, past results and the budget. Writes the plain-English briefing. |
 
-Each agent can run on a different model: local (Ollama: Qwen3, Qwen3-VL, Gemma) or hosted (Google Gemini, OpenAI, Anthropic Claude).
+Each agent can run on a different model: local (Ollama: Qwen3, Qwen3-VL, Gemma), hosted APIs (Google Gemini, OpenAI, Anthropic), or **CLI agents** (Claude Code, Codex and Gemini CLI).
+
+## Team builder and multi-account CLI agents
+
+- **War Room team → Team:** every seat has its own provider, account, model and effort (Low/Med/High). Sliders set the agents in the debate (2–5), the debate rounds and the agents running at once. One switch picks between **Chief Reviewer judges** and **No judge · consensus**.
+- **War Room team → Accounts:** Codex and Gemini CLI come bundled; Claude Code uses your install. Add as many accounts per CLI as you like. Each gets its own sign-in folder and an **N at once** instance limit, so two seats can share one account or use two different accounts of the same CLI in parallel.
 
 ## Two modes, one engine
 
@@ -49,6 +54,7 @@ python integrate.py "<path>\AC Council Studio\AC Council Studio.exe"
 & "<path>\AC Council Studio\AC Council Studio.exe"
 ```
 
+- **Bundled CLI agents:** run `npm install` in `agents/` before `integrate.py` to bundle Codex and Gemini CLI.
 - **Local models:** install [Ollama](https://ollama.com) and run `ollama pull qwen3-vl:4b-instruct`, `ollama pull qwen3:4b-instruct`, `ollama pull qwen3:4b` and `ollama pull gemma4:e2b`.
 - **Hosted models:** open **Settings → Provider API keys** and pick the models under **War Room team**. For the strongest battle plans, use Gemini for the Scout and Tactician.
 - **Clash of Clans API (optional):** add a token under **Provider API keys → coc**. The token must be registered for your IP address at developer.clashofclans.com.

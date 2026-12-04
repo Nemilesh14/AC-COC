@@ -58,4 +58,42 @@ function validateArmy(plan, townHall) {
   return {problems, housing, spellSpace, capacity: th ? armyCap[th] || null : null, spellCapacity: th ? spellCap[th] || null : null};
 }
 
-module.exports = {validateArmy, troops, spells, heroes, armyCap, spellCap};
+// Last-resort repair: keep the agents' choices but make the army legal.
+function fitArmy(plan, townHall) {
+  const th = Number(townHall) || null, notes = [];
+  const heroList = [...(plan.heroes || [])], seen = new Set(heroList.map(h => key(h?.hero)));
+  let army = [];
+  for (const entry of plan.army || []) {
+    const name = key(entry?.unit);
+    if (heroes[name]) { if (!seen.has(name)) { heroList.push({hero: entry.unit, ability: 'Use ability when it is taking heavy damage'}); seen.add(name); } notes.push('Moved ' + entry.unit + ' to heroes.'); continue; }
+    if (sieges.has(name)) { army.push(entry); continue; }
+    if (!troops[name]) { notes.push('Removed unknown troop ' + entry.unit + '.'); continue; }
+    army.push({...entry, count: Math.max(1, Math.round(Number(entry.count) || 1))});
+  }
+  const cleanHeroes = heroList.filter((h, i) => { const n = key(h?.hero); return heroes[n] && (!th || th >= heroes[n]) && heroList.findIndex(o => key(o?.hero) === n) === i; });
+  if (cleanHeroes.length !== heroList.length) notes.push('Removed invalid or duplicate heroes.');
+  const cap = th ? armyCap[th] : null;
+  const housing = () => army.reduce((n, e) => n + (troops[key(e.unit)] || 0) * e.count, 0);
+  if (cap && housing() > cap) {
+    const before = housing(), factor = cap / before;
+    army = army.map(e => troops[key(e.unit)] ? {...e, count: Math.max(1, Math.floor(e.count * factor))} : e);
+    while (housing() > cap) {
+      const biggest = army.filter(e => troops[key(e.unit)] && e.count > 1).sort((a, b) => troops[key(b.unit)] * b.count - troops[key(a.unit)] * a.count)[0];
+      if (!biggest) { army.pop(); continue; }
+      biggest.count--;
+    }
+    notes.push('Scaled army from ' + before + ' to ' + housing() + ' housing to fit Town Hall ' + th + ' camps (' + cap + ').');
+  }
+  let spellList = (plan.spells || []).filter(e => { if (spells[key(e?.spell)]) return true; notes.push('Removed unknown spell ' + e?.spell + '.'); return false; });
+  const scap = th ? spellCap[th] : null;
+  const spellSpace = () => spellList.reduce((n, e) => n + spells[key(e.spell)] * (Number(e.count) || 1), 0);
+  if (scap) while (spellSpace() > scap && spellList.length) {
+    const last = spellList[spellList.length - 1];
+    if ((Number(last.count) || 1) > 1) spellList[spellList.length - 1] = {...last, count: (Number(last.count) || 1) - 1};
+    else spellList = spellList.slice(0, -1);
+    if (!notes.includes('Trimmed spells to fit spell capacity.')) notes.push('Trimmed spells to fit spell capacity.');
+  }
+  return {plan: {...plan, army, heroes: cleanHeroes, spells: spellList}, notes};
+}
+
+module.exports = {validateArmy, fitArmy, troops, spells, heroes, armyCap, spellCap};

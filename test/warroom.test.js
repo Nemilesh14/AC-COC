@@ -155,3 +155,12 @@ test('scheduler packs work, skips in-progress upgrades and keeps heroes out of w
   assert.ok(q.startHours>=war.windows[0].end-0.1,'queen starts after war');
   assert.deepEqual(checkSchedule(out,rules,war,busy,tracks),[]);
 });
+
+test('fitArmy makes an oversized army legal without inventing units',()=>{
+  const {fitArmy,validateArmy}=require('../runtime/gamedata');
+  const {plan:fixed,notes}=fitArmy({army:[{unit:'Hog Rider',count:100},{unit:'Healer',count:20},{unit:'Queen',count:1},{unit:'Infernus',count:3}],spells:[{spell:'Heal',count:4},{spell:'Rage',count:4},{spell:'Flame',count:1}],heroes:[{hero:'King'}]},13);
+  assert.equal(validateArmy(fixed,13).problems.length,0,JSON.stringify(validateArmy(fixed,13)));
+  assert.ok(fixed.heroes.some(h=>/queen/i.test(h.hero)));
+  assert.ok(fixed.army.every(a=>['Hog Rider','Healer'].includes(a.unit)));
+  assert.ok(notes.some(n=>/Scaled army/.test(n)));
+});

@@ -227,6 +227,7 @@
       box.append(el('h4', 'Automatic rule checks'));
       guards.forEach((g, i) => {
         const v = g.data.violations || [];
+        if (g.data.autoFixed?.length) { box.append(el('p', 'Code repaired the army: ' + g.data.autoFixed.join(' '), 'cc-hint')); return; }
         const a = g.data.army;
         const what = a ? 'Army check' + (a.capacity ? ' (' + a.housing + '/' + a.capacity + ' housing, ' + a.spellSpace + '/' + a.spellCapacity + ' spell space, TH' + a.townHall + ')' : ' (housing ' + a.housing + ')') : 'Schedule check';
         box.append(el('p', what + ' ' + (i + 1) + ': ' + (v.length ? v.length + ' violation(s) — sent back for revision' : 'passed'), v.length ? 'cc-bad' : 'cc-good'));
@@ -286,30 +287,169 @@
     status('Result saved. Future plans will learn from it.');
   };
 
-  // ---------- team dialog ----------
-  const roles = [['scout','Scout (needs a vision model)'],['tactician','Battle Tactician'],['critic','Critic'],['critic2','Critic 2 (optional)'],['critic3','Critic 3 (optional)'],['economy','Upgrade & Economy'],['reviewer','Chief Reviewer (judge)']];
-  function bindRange(id, fmt = v => v) { const r = get(id), o = get(id + '-out'); const sync = () => { o.textContent = fmt(Number(r.value)); }; r.oninput = sync; return sync; }
-  const syncCritics = bindRange('critics'), syncRounds = bindRange('rounds'), syncCalls = bindRange('calls');
-  const syncTokens = bindRange('tokens', v => Math.round(v / 1000) + 'k');
-  function openTeam() {
-    const c = warConfig; if (!c) return;
-    const grid = get('team-seats'); grid.replaceChildren();
-    for (const [role, label] of roles) {
-      const l = el('label', null, 'cc-seat'); const i = el('input'); i.name = role; i.setAttribute('list', 'cc-model-list');
-      i.value = c.seats[role] || ''; i.placeholder = role.startsWith('critic') && role !== 'critic' ? 'same as Critic' : 'provider/model';
-      l.append(el('span', label), i); grid.append(l);
+  // ---------- team settings window ----------
+  const PROVIDERS = [
+    ['ollama', 'Local · Ollama'], ['claude-cli', 'Claude Code CLI'], ['codex-cli', 'Codex CLI'], ['gemini-cli', 'Gemini CLI'],
+    ['google', 'Gemini API'], ['openai', 'OpenAI API'], ['anthropic', 'Anthropic API']
+  ];
+  const API_MODELS = {google: ['gemini-3-pro-preview', 'gemini-2.5-pro', 'gemini-2.5-flash'], openai: ['gpt-5.5', 'gpt-5', 'gpt-5-mini'], anthropic: ['claude-opus-4-5', 'claude-sonnet-4-5', 'claude-haiku-4-5']};
+  const SEATS = [
+    ['scout', 'Scout', 'Reads screenshots and village data. Pick a vision model.'],
+    ['tactician', 'Battle Tactician', 'Plans the attack and live raid calls.'],
+    ['critic', 'Critic 1', 'Finds traps, pathing and rule problems.'],
+    ['critic2', 'Critic 2', 'Second opinion.'], ['critic3', 'Critic 3', 'Third opinion.'], ['critic4', 'Critic 4', 'Fourth opinion.'],
+    ['economy', 'Upgrade & Economy', 'Plans builders, lab, heroes and loot.'],
+    ['reviewer', 'Chief Reviewer', 'Verifies the result and writes the briefing.']
+  ];
+  let catalog = null, draft = null, pane = 'team';
+  const isCli = p => p.endsWith('-cli');
+  function parse(seat) {
+    const raw = String(seat || 'ollama/'), cut = raw.indexOf('/');
+    let model = raw.slice(cut + 1), account = '';
+    const h = model.lastIndexOf('#'); if (h >= 0) { account = model.slice(h + 1); model = model.slice(0, h); }
+    return {provider: raw.slice(0, cut) || 'ollama', model, account};
+  }
+  const compose = s => s.provider + '/' + (s.model || 'default') + (isCli(s.provider) && s.account ? '#' + s.account : '');
+  function seg(container, value, onPick) {
+    for (const b of container.querySelectorAll('button')) {
+      b.setAttribute('aria-checked', String(b.dataset.value === value));
+      b.onclick = () => { for (const o of container.querySelectorAll('button')) o.setAttribute('aria-checked', String(o === b)); onPick(b.dataset.value); };
     }
-    get('critics').value = c.critics; get('rounds').value = c.rounds; get('reviewer').checked = c.reviewer !== false;
-    get('reasoning').value = c.reasoning; get('calls').value = c.budget.maxCalls; get('tokens').value = c.budget.maxTokens;
-    syncCritics(); syncRounds(); syncCalls(); syncTokens();
-    get('team-dialog').showModal();
+  }
+  function select(options, value, label) {
+    const sel = el('select'); sel.setAttribute('aria-label', label);
+    for (const [v, t] of options) sel.add(new Option(t, v, false, v === value));
+    if (value && !options.some(([v]) => v === value)) sel.add(new Option(value, value, true, true));
+    return sel;
+  }
+  function seatRow(role, title, hint, index) {
+    const seat = parse(draft.seats[role] || (role.startsWith('critic') ? draft.seats.critic : 'ollama/'));
+    const row = el('div', null, 'cc-seat-row');
+    const name = el('div', null, 'cc-seat-name'); name.append(el('strong', title), el('span', hint));
+    const provider = select(PROVIDERS, seat.provider, title + ' provider');
+    const controls = el('div', null, 'cc-seat-controls');
+    const effortBox = el('div', null, 'cc-seg cc-seg-sm');
+    for (const [v, t] of [['low', 'Low'], ['medium', 'Med'], ['high', 'High']]) { const b = el('button', t); b.type = 'button'; b.dataset.value = v; effortBox.append(b); }
+    const write = () => { draft.seats[role] = compose(seat); };
+    const renderControls = () => {
+      controls.replaceChildren(provider);
+      const cli = catalog?.clis.find(c => c.cli === seat.provider);
+      if (isCli(seat.provider)) {
+        const accounts = cli?.accounts || [];
+        if (!accounts.some(a => a.id === seat.account)) seat.account = accounts[0]?.id || '';
+        const acct = select(accounts.map(a => [a.id, a.label + (a.signedIn ? '' : ' · not signed in')]), seat.account, title + ' account');
+        acct.onchange = () => { seat.account = acct.value; write(); };
+        const models = (cli?.models || ['default']).map(m => [m, m === 'default' ? 'Default model' : m]);
+        if (!models.some(([v]) => v === seat.model)) seat.model = 'default';
+        const model = select(models, seat.model, title + ' model');
+        model.onchange = () => { seat.model = model.value; write(); };
+        controls.append(acct, model);
+        if (!cli?.installed) controls.append(el('span', 'Not installed', 'cc-badge warn'));
+      } else if (seat.provider === 'ollama') {
+        const list = catalog?.ollama?.length ? catalog.ollama : [seat.model].filter(Boolean);
+        if (!list.includes(seat.model)) seat.model = list[0] || '';
+        const model = select(list.map(m => [m, m]), seat.model, title + ' model');
+        model.onchange = () => { seat.model = model.value; write(); };
+        controls.append(model);
+        if (!catalog?.ollama?.length) controls.append(el('span', 'Ollama offline', 'cc-badge warn'));
+      } else {
+        const input = el('input'); input.value = seat.model === 'default' ? '' : seat.model; input.placeholder = 'Model name'; input.setAttribute('aria-label', title + ' model');
+        const id = 'cc-models-' + seat.provider; input.setAttribute('list', id);
+        if (!document.getElementById(id)) { const dl = el('datalist'); dl.id = id; for (const m of API_MODELS[seat.provider] || []) dl.append(new Option(m)); document.body.append(dl); }
+        input.oninput = () => { seat.model = input.value.trim(); write(); };
+        if (!seat.model || seat.model === 'default') { seat.model = (API_MODELS[seat.provider] || [''])[0]; input.value = seat.model; }
+        controls.append(input);
+      }
+      const noEffort = seat.provider === 'gemini-cli';
+      effortBox.hidden = noEffort;
+      if (!noEffort) controls.append(effortBox);
+      write();
+    };
+    provider.onchange = () => { seat.provider = provider.value; seat.model = ''; renderControls(); };
+    seg(effortBox, draft.effort[role] || 'medium', v => { draft.effort[role] = v; });
+    renderControls();
+    row.append(name, controls);
+    return row;
+  }
+  function renderSeats() {
+    const box = get('team-seats'); box.replaceChildren();
+    const critics = draft.critics;
+    for (const [role, title, hint] of SEATS) {
+      if (role.startsWith('critic') && role !== 'critic' && Number(role.slice(-1)) > critics) continue;
+      if (role === 'reviewer' && !draft.reviewer) continue;
+      box.append(seatRow(role, title, hint));
+    }
+  }
+  function renderAccounts() {
+    const box = get('accounts'); box.replaceChildren();
+    if (!catalog) { box.append(el('p', 'Loading accounts…', 'cc-empty')); return; }
+    for (const cli of catalog.clis) {
+      const card = el('div', null, 'cc-acct-card');
+      const head = el('div', null, 'cc-acct-head');
+      const title = el('div'); title.append(el('strong', cli.label), el('span', cli.installed ? (cli.bundled ? 'Bundled with Studio' : 'Installed on this PC') : 'Not installed', 'cc-badge' + (cli.installed ? '' : ' warn')));
+      const add = el('button', '+ Add account', 'cc-ghost'); add.type = 'button';
+      add.onclick = () => send('warAccountAdd', {cli: cli.cli});
+      head.append(title, add); card.append(head);
+      for (const a of cli.accounts) {
+        const row = el('div', null, 'cc-acct-row');
+        const dot = el('span', null, 'cc-dot' + (a.signedIn ? ' on' : ''));
+        const label = el('div', null, 'cc-acct-label'); label.append(el('span', a.label), el('small', a.signedIn ? 'Signed in' : 'Not signed in'));
+        const step = el('div', null, 'cc-stepper');
+        const minus = el('button', '−'), val = el('span', String(a.maxInstances || 1) + ' at once'), plus = el('button', '+');
+        minus.type = plus.type = 'button'; minus.setAttribute('aria-label', 'Fewer instances'); plus.setAttribute('aria-label', 'More instances');
+        minus.onclick = () => send('warAccountUpdate', {id: a.id, maxInstances: (a.maxInstances || 1) - 1});
+        plus.onclick = () => send('warAccountUpdate', {id: a.id, maxInstances: (a.maxInstances || 1) + 1});
+        step.append(minus, val, plus);
+        const login = el('button', a.signedIn ? 'Re-sign in' : 'Sign in', a.signedIn ? 'cc-ghost' : 'cc-primary'); login.type = 'button';
+        login.disabled = !cli.installed; login.onclick = () => send('warAccountLogin', a.id);
+        row.append(dot, label, step, login);
+        if (!a.id.startsWith('pc-')) { const rm = el('button', 'Remove', 'cc-ghost cc-danger'); rm.type = 'button'; rm.onclick = () => send('warAccountRemove', a.id); row.append(rm); }
+        card.append(row);
+      }
+      box.append(card);
+    }
+    const refresh = el('button', 'Refresh sign-in status', 'cc-ghost'); refresh.type = 'button'; refresh.onclick = () => send('warCatalog');
+    box.append(refresh);
+  }
+  function setPane(next) {
+    pane = next;
+    for (const b of get('team-dialog').querySelectorAll('[data-pane]')) b.toggleAttribute('aria-current', b.dataset.pane === pane);
+    for (const s of get('team-dialog').querySelectorAll('[data-pane-body]')) s.hidden = s.dataset.paneBody !== pane;
+    get('sw-title').textContent = {team: 'Team', accounts: 'Accounts', budget: 'Budget & limits'}[pane];
+    if (pane === 'accounts') renderAccounts();
+  }
+  for (const b of get('team-dialog').querySelectorAll('[data-pane]')) b.onclick = () => setPane(b.dataset.pane);
+  function bindRange(id, fmt, onChange) {
+    const r = get(id), o = get(id + '-out');
+    const sync = () => { o.textContent = fmt(Number(r.value)); r.style.setProperty('--fill', ((r.value - r.min) / (r.max - r.min) * 100) + '%'); onChange?.(Number(r.value)); };
+    r.oninput = sync; return sync;
+  }
+  const syncAgents = bindRange('agents', v => String(v), v => {
+    draft.critics = v - 1;
+    get('agents-note').textContent = '1 planner + ' + (v - 1) + ' critic' + (v > 2 ? 's' : '') + (draft.reviewer ? ' · plus the Chief Reviewer' : ' · all must agree');
+    renderSeats();
+  });
+  const syncRounds = bindRange('rounds', v => String(v)), syncParallel = bindRange('parallel', v => String(v));
+  const syncCalls = bindRange('calls', v => String(v)), syncTokens = bindRange('tokens', v => Math.round(v / 1000) + 'k');
+  function openTeam(startPane = 'team') {
+    const c = warConfig; if (!c) return;
+    draft = {seats: {...c.seats}, effort: {...(c.effort || {})}, critics: c.critics || 1, reviewer: c.reviewer !== false, reasoning: c.reasoning || 'standard'};
+    get('agents').value = draft.critics + 1; get('rounds').value = c.rounds; get('parallel').value = c.parallel || 4;
+    get('calls').value = c.budget.maxCalls; get('tokens').value = c.budget.maxTokens;
+    seg(get('judge-mode'), draft.reviewer ? 'judge' : 'consensus', v => { draft.reviewer = v === 'judge'; syncAgents(); });
+    seg(get('reasoning'), draft.reasoning, v => { draft.reasoning = v; });
+    syncRounds(); syncParallel(); syncCalls(); syncTokens(); syncAgents();
+    get('team-error').textContent = '';
+    setPane(startPane);
+    send('warCatalog');
+    if (!get('team-dialog').open) get('team-dialog').showModal();
   }
   get('team-form').onsubmit = event => {
     event.preventDefault();
-    const seats = {};
-    for (const input of get('team-seats').querySelectorAll('input')) if (input.value.trim()) seats[input.name] = input.value.trim();
-    send('warSettings', {seats, critics: +get('critics').value, rounds: +get('rounds').value, reviewer: get('reviewer').checked,
-      reasoning: get('reasoning').value, budget: {maxCalls: +get('calls').value, maxTokens: +get('tokens').value}});
+    const missing = Object.entries(draft.seats).find(([role, seat]) => { const p = parse(seat); return !p.model || (isCli(p.provider) && !p.account); });
+    if (missing) { get('team-error').textContent = 'Choose a model' + (isCli(parse(missing[1]).provider) ? ' and account' : '') + ' for ' + missing[0] + '.'; return; }
+    send('warSettings', {seats: draft.seats, effort: draft.effort, critics: draft.critics, rounds: +get('rounds').value, parallel: +get('parallel').value,
+      reviewer: draft.reviewer, reasoning: draft.reasoning, budget: {maxCalls: +get('calls').value, maxTokens: +get('tokens').value}});
     get('team-dialog').close();
   };
   get('war-team').onclick = () => { get('settings-dialog').close(); openTeam(); };
@@ -381,6 +521,7 @@
       else render();
       if (!memory) send('warMemory');
     }
+    if (m.type === 'warCatalog') { catalog = m.catalog; if (get('team-dialog').open) { if (pane === 'accounts') renderAccounts(); else renderSeats(); } }
     if (m.type === 'warAsset' && m.asset) { assets.set(m.id + ':' + m.idx, m.asset); if (run?.id === m.id) render(); }
     if (m.type === 'warMemory') { memory = m.memory; renderMemory(); if (run) render(); }
     if (m.type === 'councilStarted') { images = []; village = ''; includePlayer = false; get('village-text').value = ''; renderChips(); }

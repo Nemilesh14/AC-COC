@@ -165,18 +165,48 @@
     <input type="search" id="cc-query" placeholder="Search by request…" aria-label="Search by request">
     <div id="cc-matches"></div>
   </dialog>
-  <dialog id="cc-team-dialog" class="cc-wide" aria-labelledby="cc-team-heading">
-    <div class="cc-dialog-head"><h2 id="cc-team-heading">War Room team</h2><button class="cc-icon" data-dismiss aria-label="Close"><svg><use href="#cc-i-close"/></svg></button></div>
-    <form id="cc-team-form">
-      <div id="cc-team-seats" class="cc-team-grid"></div>
-      <label class="cc-slider">Critics <output id="cc-critics-out">1</output><input type="range" id="cc-critics" min="1" max="3" step="1"></label>
-      <label class="cc-slider">Debate rounds <output id="cc-rounds-out">2</output><input type="range" id="cc-rounds" min="1" max="3" step="1"></label>
-      <label class="cc-switch"><input type="checkbox" id="cc-reviewer"> Chief Reviewer judges the result <small>Off = no-judge mode: the Tactician or Economy agent and every critic must agree.</small></label>
-      <label class="cc-slider">Reasoning <select id="cc-reasoning"><option value="standard">Standard (fast)</option><option value="high">High (thinking models)</option></select></label>
-      <label class="cc-slider">Max model calls per run <output id="cc-calls-out">24</output><input type="range" id="cc-calls" min="6" max="80" step="2"></label>
-      <label class="cc-slider">Token budget per run <output id="cc-tokens-out"></output><input type="range" id="cc-tokens" min="20000" max="1000000" step="10000"></label>
-      <datalist id="cc-model-list"><option value="ollama/qwen3-vl:4b-instruct"><option value="ollama/qwen3:4b-instruct"><option value="ollama/qwen3:4b"><option value="ollama/gemma4:e2b"><option value="ollama/gemma4:e4b"><option value="google/gemini-2.5-flash"><option value="google/gemini-2.5-pro"><option value="openai/gpt-5"><option value="anthropic/claude-sonnet-4-5"></datalist>
-      <footer><button value="save" class="cc-primary">Save team</button></footer>
+  <dialog id="cc-team-dialog" class="cc-settings-window" aria-labelledby="cc-team-heading">
+    <form id="cc-team-form" class="cc-sw">
+      <nav class="cc-sw-nav" aria-label="War Room settings">
+        <h2 id="cc-team-heading">War Room</h2>
+        <button type="button" data-pane="team" aria-current="page"><svg><use href="#cc-i-council"/></svg>Team</button>
+        <button type="button" data-pane="accounts"><svg><use href="#cc-i-terminal"/></svg>Accounts</button>
+        <button type="button" data-pane="budget"><svg><use href="#cc-i-shield"/></svg>Budget &amp; limits</button>
+      </nav>
+      <div class="cc-sw-body">
+        <header class="cc-sw-head"><h3 id="cc-sw-title">Team</h3><button type="button" class="cc-icon" data-dismiss aria-label="Close"><svg><use href="#cc-i-close"/></svg></button></header>
+        <div class="cc-sw-scroll">
+          <section data-pane-body="team">
+            <div class="cc-sw-group">
+              <div class="cc-sw-row"><div><strong>How the team decides</strong><p>A judge has the final say, or every agent must agree.</p></div>
+                <div class="cc-seg" id="cc-judge-mode" role="radiogroup" aria-label="Decision mode"><button type="button" role="radio" data-value="judge">Chief Reviewer judges</button><button type="button" role="radio" data-value="consensus">No judge · consensus</button></div></div>
+              <div class="cc-sw-row"><div><strong>Agents in the debate</strong><p id="cc-agents-note">1 planner + 1 critic</p></div>
+                <div class="cc-range"><input type="range" id="cc-agents" min="2" max="5" step="1" aria-label="Agents in the debate"><output id="cc-agents-out">2</output></div></div>
+              <div class="cc-sw-row"><div><strong>Debate rounds</strong><p>Critique and revision rounds before the decision.</p></div>
+                <div class="cc-range"><input type="range" id="cc-rounds" min="1" max="3" step="1" aria-label="Debate rounds"><output id="cc-rounds-out">2</output></div></div>
+              <div class="cc-sw-row"><div><strong>Agents running at once</strong><p>Upper limit for parallel model calls in a run.</p></div>
+                <div class="cc-range"><input type="range" id="cc-parallel" min="1" max="8" step="1" aria-label="Agents running at once"><output id="cc-parallel-out">4</output></div></div>
+            </div>
+            <h4 class="cc-sw-label">Seats</h4>
+            <div class="cc-sw-group" id="cc-team-seats"></div>
+          </section>
+          <section data-pane-body="accounts" hidden>
+            <p class="cc-sw-intro">Each account is a separate sign-in. Seats can share one account (it runs several instances at once) or use different accounts of the same CLI side by side.</p>
+            <div id="cc-accounts"></div>
+          </section>
+          <section data-pane-body="budget" hidden>
+            <div class="cc-sw-group">
+              <div class="cc-sw-row"><div><strong>Max model calls per run</strong><p>The run stops cleanly when it reaches this.</p></div>
+                <div class="cc-range"><input type="range" id="cc-calls" min="6" max="80" step="2" aria-label="Max model calls"><output id="cc-calls-out">24</output></div></div>
+              <div class="cc-sw-row"><div><strong>Token budget per run</strong><p>Counted from provider usage where available.</p></div>
+                <div class="cc-range"><input type="range" id="cc-tokens" min="20000" max="1000000" step="10000" aria-label="Token budget"><output id="cc-tokens-out">150k</output></div></div>
+              <div class="cc-sw-row"><div><strong>Reasoning</strong><p>High asks thinking models to reason longer on every seat.</p></div>
+                <div class="cc-seg" id="cc-reasoning" role="radiogroup" aria-label="Reasoning"><button type="button" role="radio" data-value="standard">Standard</button><button type="button" role="radio" data-value="high">High</button></div></div>
+            </div>
+          </section>
+        </div>
+        <footer class="cc-sw-foot"><span id="cc-team-error" role="status"></span><button type="button" data-dismiss class="cc-ghost">Cancel</button><button value="save" class="cc-primary">Save</button></footer>
+      </div>
     </form>
   </dialog>
   <dialog id="cc-memory-dialog" class="cc-wide" aria-labelledby="cc-memory-heading">

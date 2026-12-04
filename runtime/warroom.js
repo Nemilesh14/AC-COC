@@ -3,11 +3,11 @@
 const {randomUUID}=require('node:crypto');
 const {ask,splitSeat,nativeReasoning}=require('./providers');
 const {summarizeVillage}=require('./coc');
-const {validateArmy,armyCap,spellCap,troops:troopHousing}=require('./gamedata');
+const {validateArmy,fitArmy,armyCap,spellCap,troops:troopHousing}=require('./gamedata');
 
 const defaults={
-  seats:{scout:'ollama/qwen3-vl:4b-instruct',tactician:'ollama/qwen3:4b-instruct',critic:'ollama/gemma4:e2b',economy:'ollama/qwen3:4b-instruct',reviewer:'ollama/qwen3:4b'},
-  critics:1, reviewer:true, rounds:2, reasoning:'standard',
+  seats:{scout:'ollama/qwen3-vl:4b-instruct',tactician:'ollama/qwen3:4b-instruct',critic:'ollama/gemma4:e2b',economy:'ollama/qwen3:4b-instruct',reviewer:'ollama/qwen3:4b-instruct'},
+  critics:1, reviewer:true, rounds:2, reasoning:'standard', parallel:4, effort:{}, accounts:[],
   budget:{maxCalls:24,maxTokens:150000}
 };
 const defaultRules=[
@@ -23,7 +23,7 @@ const persona={
   economy:'You are the Upgrade and Economy Agent of a Clash of Clans War Room. You schedule builders, the Laboratory, Pet House, Blacksmith, Hero upgrades, magic items and loot so nothing sits idle, while strictly obeying the war schedule and player rules. Times are hours from now.',
   reviewer:'You are the Chief Reviewer of a Clash of Clans War Room. You verify the final proposal against the evidence, the critiques, the player rules, memory of past results and the cost budget. You approve only verified recommendations and write the plain-English briefing for the player.'
 };
-const roleTitle={scout:'Scout',tactician:'Battle Tactician',critic:'Critic',critic2:'Critic 2',critic3:'Critic 3',economy:'Upgrade & Economy',reviewer:'Chief Reviewer'};
+const roleTitle={scout:'Scout',tactician:'Battle Tactician',critic:'Critic',critic2:'Critic 2',critic3:'Critic 3',critic4:'Critic 4',economy:'Upgrade & Economy',reviewer:'Chief Reviewer'};
 
 const battleSchema='{strategy:string, army:[{unit:string,count:number}], heroes:[{hero:string,ability:string}], spells:[{spell:string,count:number,x:number,y:number,timing:string}], entry:{x:number,y:number,direction:string}, funnel:[{x:number,y:number,note:string}], steps:[{time:string,call:string}], expectedStars:number, risks:[string]}';
 const scheduleSchema='{summary:string, items:[{id:string, worker:"builder"|"lab"|"pet"|"blacksmith", target:string, category:"hero"|"offense"|"defense"|"resource"|"wall"|"lab"|"equipment"|"other", durationHours:number, cost:string, reason:string}], magicItems:[{item:string,use:string,reason:string}], lootPlan:string}. List items in priority order (most important first). Do not include upgrades that are already in progress. The War Room scheduler assigns start times and builders automatically, keeping heroes out of war windows and every builder and the lab busy, so list enough upgrades to keep every free worker busy for 14 days';
@@ -137,7 +137,7 @@ function warWindows(war,now=Date.now()){
 
 class WarRoom{
   constructor(council,services={}){
-    this.ask=services.ask||ask;this.council=council;this.db=council.db;this.controls=new Map();
+    this.ask=services.ask||ask;this.council=council;this.slots=new Map();this.db=council.db;this.controls=new Map();
     this.db.exec(`CREATE TABLE IF NOT EXISTS war_memory(key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS war_assets(run_id TEXT NOT NULL, idx INTEGER NOT NULL, mime TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(run_id,idx));
       CREATE TABLE IF NOT EXISTS war_attacks(id INTEGER PRIMARY KEY, run_id TEXT, created INTEGER NOT NULL, base TEXT, plan TEXT, stars INTEGER, destruction INTEGER, notes TEXT);`);
@@ -166,6 +166,14 @@ class WarRoom{
   }
   asset(runId,idx){return this.db.prepare('SELECT mime,data FROM war_assets WHERE run_id=? AND idx=?').get(runId,idx)||null;}
 
+  // ---- concurrency: a global cap per run plus an instance cap per CLI account ----
+  async acquire(key,cap){
+    const slot=this.slots.get(key)||this.slots.set(key,{active:0,queue:[]}).get(key);
+    if(slot.active>=cap)await new Promise(r=>slot.queue.push(r));
+    slot.active++;
+    return ()=>{slot.active--;slot.queue.shift()?.();};
+  }
+
   // ---- run control ----
   control(id){const c=this.controls.get(id);if(!c)throw Error('This run is not active.');return c;}
   pause(id){const c=this.control(id);if(!c.paused){c.paused=true;c.gate=new Promise(r=>c.release=r);this.council.event(id,'paused',{});this.council.state(id,'paused');}}
@@ -187,7 +195,7 @@ class WarRoom{
     request=text(request).trim();
     if(!request)throw Error('Describe what the War Room should decide.');
     const cfg=structuredClone({...defaults,...config,seats:{...defaults.seats,...config.seats},budget:{...defaults.budget,...config.budget}});
-    cfg.critics=num(cfg.critics,1,3,1);cfg.rounds=num(cfg.rounds,1,3,2);
+    cfg.critics=num(cfg.critics,1,4,1);cfg.rounds=num(cfg.rounds,1,3,2);cfg.parallel=num(cfg.parallel,1,8,4);
     for(const role of ['scout','tactician','critic','economy','reviewer'])splitSeat(cfg.seats[role]);
     const images=list(attachments.images).slice(0,4).filter(i=>/^image\/(png|jpeg|webp)$/.test(i?.mime)&&typeof i.data==='string'&&i.data.length<12e6);
     const id=randomUUID();
@@ -208,15 +216,35 @@ class WarRoom{
   async call(id,cfg,ctl,role,instruction,input,{images=[],memory}={}){
     await this.gate(ctl);
     const seatKey=role.startsWith('critic')?(cfg.seats[role]?role:'critic'):role;
+    const personaKey=role.startsWith('critic')?'critic':role;
     const seat=cfg.seats[seatKey];
+    const parsed=splitSeat(seat);
+    const account=parsed.account?list(cfg.accounts).find(a=>a.id===parsed.account):null;
+    if(parsed.account&&!account)throw Error(roleTitle[role]+' uses an account that no longer exists. Pick another in War Room team.');
+    const effort=cfg.effort?.[seatKey]||cfg.effort?.[personaKey]||null;
     if(ctl.meter.calls+1>cfg.budget.maxCalls)throw new BudgetError('Call budget reached ('+cfg.budget.maxCalls+' model calls). Raise the budget in War Room settings to continue.');
     if(ctl.meter.tokens>=cfg.budget.maxTokens)throw new BudgetError('Token budget reached ('+ctl.meter.tokens+' of '+cfg.budget.maxTokens+'). Raise the budget in War Room settings to continue.');
-    const reasoning=cfg.reasoning==='high'?await nativeReasoning(seat,ctl.abort.signal).catch(()=>({})):{};
+    const reasoning=(cfg.reasoning==='high'||effort==='high')?await nativeReasoning(seat,ctl.abort.signal).catch(()=>({})):{};
     const payload={...input,playerRules:memory.rules.filter(r=>r.enabled).map(r=>r.text),playerProfile:memory.profile};
     if(ctl.overrides.length)payload.commanderOverrides=ctl.overrides.slice();
     ctl.meter.calls++;
-    const result=await this.ask(seat,persona[seatKey]+' '+instruction+(ctl.overrides.length?' The player has issued commander overrides; they take priority over your own judgement unless they break a game rule.':''),
-      payload,p=>this.council.keys(p),ctl.abort.signal,reasoning,{images,onUsage:u=>{ctl.meter.tokens+=(u.input||0)+(u.output||0);}});
+    const prompt=persona[personaKey]+' '+instruction+(ctl.overrides.length?' The player has issued commander overrides; they take priority over your own judgement unless they break a game rule.':'');
+    const once=async()=>{
+      const releaseRun=await this.acquire('run:'+id,cfg.parallel);
+      const releaseAccount=await this.acquire('account:'+(account?.id||parsed.provider),num(account?.maxInstances,1,8,account?2:8));
+      try{return await this.ask(seat,prompt,payload,p=>this.council.keys(p),ctl.abort.signal,reasoning,{images,account,effort,onUsage:u=>{ctl.meter.tokens+=(u.input||0)+(u.output||0);}});}
+      finally{releaseAccount();releaseRun();}
+    };
+    let result;
+    try{result=await once();}
+    catch(error){
+      // Small models sometimes loop or emit broken JSON; one clean retry is cheap compared to a dead run.
+      if(ctl.abort.signal.aborted||!/invalid JSON|reason length|longer than 8 minutes|stopped streaming|failed \(exit|exited with code/i.test(error.message))throw error;
+      if(ctl.meter.calls+1>cfg.budget.maxCalls)throw error;
+      ctl.meter.calls++;
+      this.council.event(id,'retry',{agent:role,message:error.message});
+      result=await once();
+    }
     await this.gate(ctl);
     return result;
   }
@@ -228,7 +256,7 @@ class WarRoom{
   }
 
   async battle(id,cfg,input,ctl){
-    const memory=this.memory(),critics=['critic','critic2','critic3'].slice(0,cfg.critics);
+    const memory=this.memory(),critics=['critic','critic2','critic3','critic4'].slice(0,cfg.critics);
     const history=this.pastAttacks(memory);
     const scout=await this.call(id,cfg,ctl,'scout','Map the enemy base. Return {townHall:number|null, summary:string, defenses:[{type:string,x:number,y:number,level:number|null,threat:"high"|"medium"|"low"}], clanCastle:{x:number,y:number,radius:number}|null, compartments:string, weaknesses:[string], uncertainty:string}. Include every Scattershot, Inferno Tower, Eagle Artillery, Air Defense, X-Bow, Monolith and the Town Hall you can see.',
       {request:input.request,notes:input.notes,hasScreenshot:input.images.length>0},{images:input.images,memory});
@@ -268,7 +296,12 @@ class WarRoom{
       plan=normalizePlan(await ask1('tactician','Automated checks rejected your army. Fix every violation and keep the rest of the plan. Return '+battleSchema+'. '+armyRules,{request:input.request,scout,plan,armyLimits:limits,armyViolations:check.problems},[]));
       this.emit(id,ctl,'revision',{agent:'tactician',round:round+1,headline:'Fixed army to pass automated checks.',value:plan});
       audit(round+1);
-      if(check.problems.length)throw Error('Guardrails blocked the attack: '+check.problems.map(p=>p.text).join(' '));
+      if(check.problems.length){
+        const fixed=fitArmy(plan,th);plan=normalizePlan(fixed.plan);
+        this.emit(id,ctl,'guardrail',{round:round+1,autoFixed:fixed.notes,violations:[],army:null});
+        audit(round+1);
+        if(check.problems.length)throw Error('Guardrails blocked the attack: '+check.problems.map(p=>p.text).join(' '));
+      }
     }
     const trapZones=allTraps.filter((z,i)=>allTraps.findIndex(o=>Math.hypot(o.x-z.x,o.y-z.y)<3)===i).slice(0,24);
     let verdict;
@@ -281,6 +314,7 @@ class WarRoom{
         plan=normalizePlan(await ask1('tactician','The Chief Reviewer rejected the plan. Fix the concerns. Return '+battleSchema+'. '+armyRules,{request:input.request,scout,plan,concerns:verdict.concerns,ruleChecks:verdict.ruleChecks,armyLimits:limits},input.images));
         this.emit(id,ctl,'revision',{agent:'tactician',round:round+2,headline:plan.strategy,value:plan});
         audit(round+2);
+        if(check.problems.length){const fixed=fitArmy(plan,th);plan=normalizePlan(fixed.plan);this.emit(id,ctl,'guardrail',{round:round+2,autoFixed:fixed.notes,violations:[],army:null});audit(round+2);}
         if(check.problems.length)throw Error('Guardrails blocked the revised attack: '+check.problems.map(p=>p.text).join(' '));
       }
       if(verdict.approved!==true)throw Error('The Chief Reviewer did not approve the attack: '+list(verdict.concerns).map(text).join('; '));
@@ -312,7 +346,7 @@ class WarRoom{
   }
 
   async village(id,cfg,input,ctl){
-    const memory=this.memory(),critics=['critic','critic2','critic3'].slice(0,cfg.critics);
+    const memory=this.memory(),critics=['critic','critic2','critic3','critic4'].slice(0,cfg.critics);
     const war=warWindows(memory.war);
     const village=summarizeVillage(input.village);
     const ask1=(role,instr,data,images=[])=>this.call(id,cfg,ctl,role,instr,data,{images,memory});

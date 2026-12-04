@@ -10,11 +10,20 @@ AC War Room is the default view of **AC Council Studio**. A team of specialised 
 | **Battle Tactician** | Proposes the army, hero abilities, spell drops, entry, funnel and timed raid callouts. Gives live callouts from raid frames | `qwen3:4b-instruct` |
 | **Critic** (1–3) | Attacks the plan: trap zones, CC lure, pathing, timing and rule violations. Has to approve before the plan moves on | `gemma4:e2b` |
 | **Upgrade & Economy** | Schedules builders, the Lab, Pet House, Blacksmith, heroes, magic items and the loot plan | `qwen3:4b-instruct` |
-| **Chief Reviewer** | Final verification against evidence, rules, memory and budget. Writes the plain-English briefing | `qwen3:4b` |
+| **Chief Reviewer** | Final verification against evidence, rules, memory and budget. Writes the plain-English briefing | `qwen3:4b-instruct` |
 
 Any seat can use `ollama/…`, `google/…`, `openai/…` or `anthropic/…`. Open **War Room team** in the composer to choose models, the number of critics, debate rounds, reasoning level and the cost budget.
 
 **Judge or no-judge.** With the Chief Reviewer switched off, the team runs in consensus mode. The Tactician or Economy agent and every critic must agree; if they don't after the round limit, the run ends with "No consensus" and a minority report.
+
+## CLI agents and accounts
+
+Any seat can also run on a **CLI agent**: Claude Code, Codex or Gemini CLI. Codex and Gemini CLI are bundled with Studio (`agents/`); Claude Code uses your installed `claude`.
+
+- **War Room team → Accounts** lists each CLI with its sign-in status. *This PC login* uses the login already on the computer. **+ Add account** creates a separate sign-in with its own config folder (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `GEMINI_CLI_HOME`), and **Sign in** opens that CLI's login in a new window.
+- **N at once** sets how many instances of an account can run in parallel. Two seats can share one account (two instances of one login), or use two different accounts of the same CLI side by side.
+- **War Room team → Team** has a provider, account, model and effort picker for every seat, plus sliders for agents in the debate (2–5), rounds and agents running at once. The judge switch picks between *Chief Reviewer judges* and *No judge · consensus*.
+- CLI agents run headless, read-only, without tools that write or browse, and with session saving turned off. Stopping a run kills their process trees.
 
 ## Modes
 

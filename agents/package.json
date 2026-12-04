@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "name": "ac-war-room-agents",
+  "description": "Agent CLIs bundled with AC Council Studio (Apache-2.0).",
+  "dependencies": {
+    "@openai/codex": "0.174.0",
+    "@google/gemini-cli": "0.72.0"
+  }
+}
