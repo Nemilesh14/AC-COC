@@ -3,7 +3,7 @@
 const {randomUUID}=require('node:crypto');
 const {ask,splitSeat,nativeReasoning}=require('./providers');
 const {summarizeVillage}=require('./coc');
-const {validateArmy,fitArmy,armyCap,spellCap,troops:troopHousing}=require('./gamedata');
+const {validateArmy,fitArmy,resolveLimits,troops:troopHousing}=require('./gamedata');
 
 const defaults={
   seats:{scout:'ollama/qwen3-vl:4b-instruct',tactician:'ollama/qwen3:4b-instruct',critic:'ollama/gemma4:e2b',economy:'ollama/qwen3:4b-instruct',reviewer:'ollama/qwen3:4b-instruct'},
@@ -49,36 +49,162 @@ function normalizeSchedule(s){
       target:text(i.target),category:text(i.category)||'other',startHours:num(i.startHours,0,24*90,0),durationHours:num(i.durationHours,0,24*60,1)}))};
 }
 
+// ---- objection ledger: every high-severity objection must end verified-fixed or dismissed with accepted evidence ----
+const planAreas={entry:['entry'],funnel:['funnel'],spells:['spells'],army:['army'],heroes:['heroes'],timing:['steps','spells','heroes'],other:['army','heroes','spells','entry','funnel','steps']};
+function areaOf(issue){
+  const a=text(issue?.area).toLowerCase().trim();if(planAreas[a])return a;
+  const t=(text(issue?.issue)+' '+text(issue?.fix)).toLowerCase();
+  if(/\b(entry|enter|entering|deploy(ment)? (side|point)|approach|attack from|side)\b/.test(t))return 'entry';
+  if(/\b(funnel|pathing|path)\b/.test(t))return 'funnel';
+  if(/\b(spells?|heal(ing|s)?|rage|freeze|jump|poison|earthquake|invisibility|invis|overgrowth|recall)\b/.test(t))return 'spells';
+  if(/\b(hero|heroes|queen|king|warden|champion|prince|ability)\b/.test(t))return 'heroes';
+  if(/\b(army|troops?|housing|units?|composition)\b/.test(t))return 'army';
+  if(/\b(timing|delay|early|late|callouts?)\b/.test(t))return 'timing';
+  return 'other';
+}
+function snapshot(plan,fields){return JSON.stringify(fields.map(f=>plan?.[f]??null));}
+function changedIn(base,plan,area){return snapshot(base,planAreas[area])!==snapshot(plan,planAreas[area]);}
+const settled=o=>o.status==='fixed'||o.status==='dismissed';
+function publicObjection(o){const {baseline,...rest}=o;return {...rest,before:o.area==='entry'?baseline?.entry||null:null};}
+
+class Ledger{
+  constructor(){this.items=[];}
+  // Record new high-severity objections against the plan they were raised on.
+  raise(role,round,critique,plan){
+    for(const i of list(critique.issues)){
+      if(i?.severity!=='high')continue;
+      const area=areaOf(i),issue=text(i.issue).trim();if(!issue)continue;
+      const norm=issue.toLowerCase().replace(/\W+/g,' ').slice(0,60);
+      const dup=this.items.find(o=>o.by===role&&o.area===area&&o.issue.toLowerCase().replace(/\W+/g,' ').slice(0,60)===norm);
+      if(dup){if(dup.status!=='open'){dup.status='open';dup.note='Raised again by '+(roleTitle[role]||role)+' in round '+round+'.';}continue;}
+      this.items.push({id:'O'+(this.items.length+1),by:role,round,severity:'high',area,issue,fix:text(i.fix),
+        x:i.x==null?null:num(i.x,0,100,50),y:i.y==null?null:num(i.y,0,100,50),status:'open',note:'',resolution:null,baseline:JSON.parse(JSON.stringify(plan))});
+    }
+  }
+  // Critics confirm or reject earlier resolutions of their own objections.
+  followUp(role,critique,round){
+    for(const f of list(critique.followUp)){
+      const o=this.items.find(x=>x.id===text(f?.objection).trim().toUpperCase());
+      if(!o||o.by!==role||o.status==='open')continue;
+      if(f.resolved===true){if(o.status==='disputed'){o.status='dismissed';o.resolution={...o.resolution,acceptedBy:roleTitle[role]||role,round};}}
+      else if(f.resolved===false){o.status='open';o.note=(roleTitle[role]||role)+' rejected the resolution in round '+round+': '+(text(f.note)||'not resolved')+'.';}
+    }
+  }
+  // The Tactician answers each open objection; code verifies claimed fixes against the plan the objection was raised on.
+  answer(resolutions,plan,round){
+    for(const o of this.items){
+      if(o.status!=='open')continue;
+      const r=list(resolutions).find(x=>text(x?.objection).trim().toUpperCase()===o.id);
+      if(!r){o.note='The Tactician did not answer this objection in round '+round+'.';continue;}
+      const action=text(r.action).toLowerCase();
+      if(action==='fixed'){
+        if(changedIn(o.baseline,plan,o.area)){o.status='fixed';o.note='';o.resolution={action:'fixed',change:text(r.change),verified:'The '+o.area+' changed from the plan the objection was raised on.',round};}
+        else o.note='Claimed fixed in round '+round+', but the '+o.area+' is unchanged from the plan the objection was raised on.';
+      }else if(action==='dismissed'){
+        const evidence=text(r.evidence).trim();
+        if(evidence.length<15)o.note='Dismissed in round '+round+' without evidence.';
+        else{o.status='disputed';o.note='';o.resolution={action:'dismissed',evidence,round};}
+      }else o.note='Unclear answer in round '+round+'; use "fixed" or "dismissed".';
+    }
+  }
+  // The Chief Reviewer rules on dismissals no critic has accepted yet.
+  rule(rulings){
+    for(const r of list(rulings)){
+      const o=this.items.find(x=>x.id===text(r?.objection).trim().toUpperCase());
+      if(!o||o.status!=='disputed')continue;
+      if(r.accept===true){o.status='dismissed';o.resolution={...o.resolution,acceptedBy:'Chief Reviewer',note:text(r.note)};}
+      else{o.status='open';o.note='Chief Reviewer rejected the dismissal: '+(text(r.note)||'evidence not convincing')+'.';}
+    }
+  }
+  // A later revision must not quietly undo a verified fix.
+  recheck(plan){
+    for(const o of this.items)if(o.status==='fixed'&&!changedIn(o.baseline,plan,o.area)){o.status='open';o.note='A later revision put the '+o.area+' back the way it was when the objection was raised.';}
+  }
+  unresolved(){return this.items.filter(o=>!settled(o));}
+  view(){return this.items.map(o=>({id:o.id,by:o.by,area:o.area,issue:o.issue,fix:o.fix,status:o.status,note:o.note,resolution:o.resolution}));}
+  public(){return this.items.map(publicObjection);}
+  summary(){return this.unresolved().map(o=>o.id+' ('+(roleTitle[o.by]||o.by)+', '+o.area+'): '+o.issue+(o.note?' — '+o.note:'')).join(' ');}
+}
+
 // Deterministic scheduler: agents choose what and in which order; code chooses when and where.
-function packSchedule(schedule,tracks,busy,war,rules){
+// Every proposed upgrade comes back either placed (with why it starts when it does) or in deferred with a reason.
+const unlocks={pet:{th:14,name:'Pet House'},blacksmith:{th:8,name:'Blacksmith'},lab:{th:3,name:'Laboratory'}};
+const laneName=t=>t.replace(/^builder(\d+)$/,'Builder $1').replace(/^lab$/,'Laboratory').replace(/^pet$/,'Pet House').replace(/^blacksmith$/,'Blacksmith');
+function workerOf(item){
+  if(['lab','pet','blacksmith','builder'].includes(item.worker))return item.worker;
+  if(item.category==='lab')return 'lab';
+  if(item.category==='equipment')return 'blacksmith';
+  return 'builder';
+}
+function packSchedule(schedule,tracks,busy,war,rules,{townHall=null}={}){
   const heroRule=rules.some(r=>r.enabled&&r.kind==='noHeroDuringWar');
   const free=new Map(tracks.map(t=>[t,busy.find(b=>b.track===t)?.remainingHours||0]));
+  const lastJob=new Map(tracks.map(t=>{const b=busy.find(x=>x.track===t);return [t,b?.remainingHours?(b.target||'current upgrade'):null];}));
   const inProgress=busy.map(b=>String(b.target||'').toLowerCase()).filter(Boolean);
-  const items=[],deferred=[];
+  const windows=[...(war?.windows||[])].sort((a,b)=>a.start-b.start);
+  const items=[],deferred=[],held=[],heldBy=new Map();
   const place=(item,force)=>{
     const name=item.target.toLowerCase();
-    if(inProgress.some(t=>t&&(t.includes(name)||name.includes(t))))return true;
-    const worker=['lab','pet','blacksmith'].includes(item.worker)?item.worker:item.category==='lab'?'lab':'builder';
+    if(name&&inProgress.some(t=>t&&(t.includes(name)||name.includes(t)))){deferred.push({...item,reason:'Already upgrading in the village.'});return true;}
+    const worker=workerOf(item);
     const candidates=tracks.filter(t=>worker==='builder'?t.startsWith('builder'):t===worker);
-    if(!candidates.length)return true;
+    if(!candidates.length){
+      const u=unlocks[worker];
+      deferred.push({...item,worker,reason:u&&townHall&&townHall<u.th?'No '+u.name+' yet: it unlocks at Town Hall '+u.th+' (you are Town Hall '+townHall+').':'No '+(u?.name||worker)+' lane in this village.'});
+      return true;
+    }
     let best=null,earliest=Infinity;
     for(const track of candidates){
-      let start=free.get(track);earliest=Math.min(earliest,start);
+      let start=free.get(track),clash=null;earliest=Math.min(earliest,start);
       if(heroRule&&item.category==='hero'){
-        for(const w of [...(war?.windows||[])].sort((a,b)=>a.start-b.start))
-          if(start<w.end&&start+item.durationHours>w.start)start=w.end;
+        for(const w of windows)if(start<w.end&&start+item.durationHours>w.start){start=w.end;clash=w;}
       }
-      if(!best||start<best.start)best={track,start};
+      if(!best||start<best.start)best={track,start,clash};
     }
     // A hero held back by war would leave its builder idle; let other work go first.
-    if(!force&&best.start>earliest+2)return false;
-    free.set(best.track,best.start+item.durationHours);
-    items.push({...item,worker,track:best.track,startHours:Math.round(best.start*10)/10});
+    if(!force&&best.start>earliest+2){heldBy.set(item,best.clash);return false;}
+    const prev=lastJob.get(best.track),clash=best.clash||heldBy.get(item);
+    const lane=best.start<=0.05?laneName(best.track)+' is free now.'
+      :laneName(best.track)+' is free at hour '+Math.round(best.start*10)/10+(prev?' after '+prev:'')+'.';
+    const r1=h=>Math.round(h*10)/10,end=best.start+item.durationHours;
+    const after=heroRule&&item.category==='hero'?[...windows].reverse().find(w=>w.end<=best.start+0.05):null;
+    const before=heroRule&&item.category==='hero'?windows.find(w=>w.start>=end-0.05):null;
+    const why=clash?'Held until '+clash.label+' ends at hour '+r1(clash.end)+' so the hero is ready for war.'+(best.clash?'':' '+lane)
+      :after?'Starts after '+after.label+' ends at hour '+r1(after.end)+', so the hero fights in it. '+lane
+      :before?'Finishes at hour '+r1(end)+', before '+before.label+' starts at hour '+r1(before.start)+'. '+lane:lane;
+    free.set(best.track,best.start+item.durationHours);lastJob.set(best.track,item.target);
+    items.push({...item,worker,track:best.track,startHours:Math.round(best.start*10)/10,why});
     return true;
   };
-  for(const item of schedule.items)if(!place(item,false))deferred.push(item);
-  for(const item of deferred)place(item,true);
-  return {...schedule,items};
+  for(const item of schedule.items)if(!place(item,false))held.push(item);
+  for(const item of held)place(item,true);
+  return {...schedule,items,deferred,proposed:schedule.items.map(i=>i.id)};
+}
+
+// What moved between two schedules, and why (for the timeline and the debate log).
+function scheduleMoves(prev,next){
+  if(!prev)return [];
+  const moves=[];
+  const key=i=>i.target.toLowerCase();
+  for(const item of next.items){
+    const old=prev.items.find(o=>key(o)===key(item));
+    if(!old){const was=(prev.deferred||[]).find(o=>key(o)===key(item));moves.push({target:item.target,from:was?'deferred':'not planned',to:laneName(item.track)+' at hour '+item.startHours,why:item.why});continue;}
+    if(old.track!==item.track||Math.abs(old.startHours-item.startHours)>=0.5)
+      moves.push({target:item.target,from:laneName(old.track)+' at hour '+old.startHours,to:laneName(item.track)+' at hour '+item.startHours,why:item.why});
+  }
+  for(const d of next.deferred||[])if(prev.items.some(o=>key(o)===key(d)))moves.push({target:d.target,from:'scheduled',to:'deferred',why:d.reason});
+  return moves;
+}
+
+// A commander override such as "war starts in 6 hours" or "CWL begins in 2 days" moves the war window for this run.
+function parseWarOverride(value,now=Date.now()){
+  const t=String(value||'');
+  const m=t.match(/\b(?:war|cwl|clan war league)\b[^.;]*?\bin\s+(\d+(?:\.\d+)?)\s*(h|hrs?|hours?|d|days?)\b/i);
+  if(!m)return null;
+  const hours=Number(m[1])*(/^d/i.test(m[2])?24:1);
+  if(!(hours>=0&&hours<=24*30))return null;
+  const cwl=/\b(cwl|clan war league)\b/i.test(t);
+  return {nextWar:new Date(now+hours*36e5).toISOString(),cwl,days:cwl?7:2,source:'override'};
 }
 
 // Deterministic guardrails. These cannot be talked around by a model.
@@ -108,11 +234,23 @@ function checkSchedule(schedule,rules,war,busy=[],tracks=[]){
     }
   }
   if(enabled('noIdle')){
-    for(const track of tracks){
-      const freeAt=busy.find(b=>b.track===track)?.remainingHours||0;
-      const next=Math.min(...items.filter(i=>i.track===track).map(i=>i.startHours),Infinity);
-      if(next>freeAt+2)violations.push({rule:'no-idle',item:track,text:track+' is free '+(freeAt?'after '+freeAt+'h':'now')+' but '+(next===Infinity?'has nothing scheduled':'sits idle until hour '+next)+'.'});
+    // Builders and the Laboratory must never sit idle for more than 2 hours: before the first job or between any two jobs.
+    for(const track of tracks.filter(t=>t.startsWith('builder')||t==='lab')){
+      let cursor=busy.find(b=>b.track===track)?.remainingHours||0,prev=busy.find(b=>b.track===track&&b.remainingHours)?.target||null;
+      const jobs=items.filter(i=>i.track===track).sort((a,b)=>a.startHours-b.startHours);
+      if(!jobs.length){violations.push({rule:'no-idle',item:track,text:track+' is free '+(cursor?'after '+cursor+'h':'now')+' but has nothing scheduled.'});continue;}
+      for(const job of jobs){
+        if(job.startHours>cursor+2)violations.push({rule:'no-idle',item:track,text:prev
+          ?track+' sits idle for '+Math.round((job.startHours-cursor)*10)/10+'h, from hour '+Math.round(cursor*10)/10+' (after '+prev+') to hour '+job.startHours+' ('+job.target+').'
+          :track+' is free '+(cursor?'after '+cursor+'h':'now')+' but sits idle until hour '+job.startHours+'.'});
+        cursor=Math.max(cursor,job.startHours+job.durationHours);prev=job.target;
+      }
     }
+  }
+  // Every proposed upgrade must be scheduled or deferred with a visible reason; nothing may silently disappear.
+  if(Array.isArray(schedule.proposed)){
+    const accounted=new Set([...items.map(i=>i.id),...list(schedule.deferred).filter(d=>text(d.reason)).map(d=>d.id)]);
+    for(const id of schedule.proposed)if(!accounted.has(id))violations.push({rule:'accounted',item:id,text:'Proposed upgrade '+id+' was neither scheduled nor deferred with a reason.'});
   }
   if(enabled('offenseFirst')){
     const firstOffense=Math.min(...items.filter(i=>['offense','hero','lab','equipment'].includes(i.category)).map(i=>i.startHours),Infinity);
@@ -128,8 +266,10 @@ function warWindows(war,now=Date.now()){
     const t=Date.parse(war.nextWar);
     if(Number.isFinite(t)){
       const days=war.cwl?7:num(war.days,1,7,2);
-      const start=Math.max(0,(t-now)/36e5),end=(t-now)/36e5+days*24;
-      if(end>0)windows.push({label:war.cwl?'Clan War League':'clan war',start,end});
+      // Times from the Clash of Clans API carry an exact end; hand-entered schedules use a length in days.
+      const until=Date.parse(war.endTime||'');
+      const start=Math.max(0,(t-now)/36e5),end=Number.isFinite(until)&&until>t?(until-now)/36e5:(t-now)/36e5+days*24;
+      if(end>0)windows.push({label:war.cwl?'Clan War League':'clan war',start,end,source:war.source||'memory'});
     }
   }
   return {...war,windows};
@@ -177,12 +317,15 @@ class WarRoom{
   // ---- run control ----
   control(id){const c=this.controls.get(id);if(!c)throw Error('This run is not active.');return c;}
   pause(id){const c=this.control(id);if(!c.paused){c.paused=true;c.gate=new Promise(r=>c.release=r);this.council.event(id,'paused',{});this.council.state(id,'paused');}}
-  resume(id){const c=this.control(id);if(c.paused){c.paused=false;c.release();this.council.event(id,'resumed',{});this.council.state(id,'running');}}
+  resume(id){const c=this.control(id);if(c.paused){c.paused=false;c.release();this.council.event(id,'resumed',{});this.council.state(id,c.pending?'paused':'running');}else if(c.pending)throw Error('Answer the War Room\'s question to continue.');}
   stop(id){const c=this.control(id);c.abort.abort(new StopError('Stopped by the player.'));if(c.paused){c.paused=false;c.release();}}
   override(id,instruction){
     const c=this.control(id),value=text(instruction).trim().slice(0,1000);
     if(!value)throw Error('Write an instruction for the agents.');
-    c.overrides.push(value);this.council.event(id,'override',{text:value});
+    c.overrides.push(value);
+    const war=c.kind==='village'?parseWarOverride(value):null;
+    if(war)c.war=war;
+    this.council.event(id,'override',{text:value,...(war?{war}:{})});
   }
   async gate(c){
     if(c.paused)await c.gate;
@@ -201,7 +344,7 @@ class WarRoom{
     const id=randomUUID();
     this.db.prepare('INSERT INTO runs VALUES(?,?,?,?,?,?,?,NULL)').run(id,':'+kind+':','','',request,JSON.stringify({...cfg,kind,hostPid:process.pid,images:images.length}),'running');
     images.forEach((img,i)=>this.db.prepare('INSERT INTO war_assets VALUES(?,?,?,?)').run(id,i,img.mime,img.data));
-    const ctl={abort:new AbortController(),paused:false,overrides:[],meter:{calls:0,tokens:0}};
+    const ctl={kind,abort:new AbortController(),paused:false,overrides:[],meter:{calls:0,tokens:0}};
     this.controls.set(id,ctl);
     const input={request,images,village:text(attachments.village).slice(0,200000),player:attachments.player||null,notes:text(attachments.notes).slice(0,4000)};
     const job=kind==='battle'?this.battle(id,cfg,input,ctl):this.village(id,cfg,input,ctl);
@@ -232,7 +375,7 @@ class WarRoom{
     const once=async()=>{
       const releaseRun=await this.acquire('run:'+id,cfg.parallel);
       const releaseAccount=await this.acquire('account:'+(account?.id||parsed.provider),num(account?.maxInstances,1,8,account?2:8));
-      try{return await this.ask(seat,prompt,payload,p=>this.council.keys(p),ctl.abort.signal,reasoning,{images,account,effort,onUsage:u=>{ctl.meter.tokens+=(u.input||0)+(u.output||0);}});}
+      try{return await this.ask(seat,prompt,payload,p=>this.council.keys(p),ctl.abort.signal,reasoning,{images,account,effort,role,onUsage:u=>{ctl.meter.tokens+=(u.input||0)+(u.output||0);}});}
       finally{releaseAccount();releaseRun();}
     };
     let result;
@@ -255,20 +398,77 @@ class WarRoom{
       strategy:JSON.parse(a.plan||'{}').strategy,stars:a.stars,destruction:a.destruction,notes:a.notes,failed:a.stars<2}));
   }
 
+  // The attacker's own capacity. The enemy base's Town Hall is never used: a TH12 attacking a TH15 still has TH12 camps.
+  attackerLimits(memory,input){
+    const p=memory.profile||{};
+    return {townHall:Number(p.townHall||p.player?.townHall||input.player?.townHall)||null,
+      armyCapacity:Number(p.armyCapacity)||null,spellCapacity:Number(p.spellCapacity)||null};
+  }
+
+  // Pause the run until the player answers. Stop still works while waiting.
+  async question(id,ctl,q){
+    const asked=new Promise((resolve,reject)=>{
+      ctl.pending={...q,resolve};
+      ctl.abort.signal.addEventListener('abort',()=>reject(ctl.abort.signal.reason),{once:true});
+    });
+    this.council.event(id,'question',{agent:'system',...q});
+    this.council.state(id,'paused');
+    return asked;
+  }
+  answer(id,values={}){
+    const c=this.control(id);
+    if(!c.pending)throw Error('No question is waiting for an answer.');
+    const th=values.townHall==null||values.townHall===''?null:Number(values.townHall);
+    const army=values.armyCapacity==null||values.armyCapacity===''?null:Number(values.armyCapacity);
+    const spellsCap=values.spellCapacity==null||values.spellCapacity===''?null:Number(values.spellCapacity);
+    if(th!=null&&!(Number.isInteger(th)&&th>=1&&th<=18))throw Error('Town Hall must be a whole number from 1 to 18.');
+    if(army!=null&&!(Number.isInteger(army)&&army>=20&&army<=400))throw Error('Army camp capacity must be a whole number from 20 to 400.');
+    if(spellsCap!=null&&!(Number.isInteger(spellsCap)&&spellsCap>=1&&spellsCap<=20))throw Error('Spell capacity must be a whole number from 1 to 20.');
+    if(!th&&!army)throw Error('Enter your Town Hall level or your total army camp capacity.');
+    const value={...(th?{townHall:th}:{}),...(army?{armyCapacity:army}:{}),...(spellsCap?{spellCapacity:spellsCap}:{})};
+    // Remember it so the next attack does not ask again.
+    this.remember('profile',{...this.memory().profile,...value});
+    const pending=c.pending;c.pending=null;
+    this.council.event(id,'answer',{agent:'player',headline:[value.townHall?'Town Hall '+value.townHall:'',value.armyCapacity?'camps hold '+value.armyCapacity:'',value.spellCapacity?'spells hold '+value.spellCapacity:''].filter(Boolean).join(' · '),value});
+    if(!c.paused)this.council.state(id,'running');
+    pending.resolve(value);
+    return value;
+  }
+
   async battle(id,cfg,input,ctl){
-    const memory=this.memory(),critics=['critic','critic2','critic3','critic4'].slice(0,cfg.critics);
+    let memory=this.memory();const critics=['critic','critic2','critic3','critic4'].slice(0,cfg.critics);
     const history=this.pastAttacks(memory);
+    let attacker=this.attackerLimits(memory,input);
+    if(!resolveLimits(attacker).housing){
+      // Ask before any model call: an army cannot be marked legal without the attacker's capacity.
+      await this.question(id,ctl,{field:'armyCapacity',headline:'What is your Town Hall level or army camp capacity?',
+        message:'The War Room needs your own camp capacity to check the army. The enemy base\'s Town Hall cannot be used, because you may be attacking up or down. Enter your Town Hall, or your exact camp and spell capacity from the army screen.',
+        fields:[{key:'townHall',label:'Your Town Hall'},{key:'armyCapacity',label:'Army camp capacity'},{key:'spellCapacity',label:'Spell capacity'}]});
+      memory=this.memory();attacker=this.attackerLimits(memory,input);
+    }
     const scout=await this.call(id,cfg,ctl,'scout','Map the enemy base. Return {townHall:number|null, summary:string, defenses:[{type:string,x:number,y:number,level:number|null,threat:"high"|"medium"|"low"}], clanCastle:{x:number,y:number,radius:number}|null, compartments:string, weaknesses:[string], uncertainty:string}. Include every Scattershot, Inferno Tower, Eagle Artillery, Air Defense, X-Bow, Monolith and the Town Hall you can see.',
       {request:input.request,notes:input.notes,hasScreenshot:input.images.length>0},{images:input.images,memory});
     scout.defenses=list(scout.defenses).map(clampPoint);if(scout.clanCastle)scout.clanCastle=clampPoint(scout.clanCastle);
     this.emit(id,ctl,'scout',{agent:'scout',round:1,headline:text(scout.summary)||'Base mapped.',value:scout});
 
     const ask1=(role,instr,data,images)=>this.call(id,cfg,ctl,role,instr,data,{images,memory});
-    const th=Number(memory.profile?.townHall||input.player?.townHall||memory.profile?.player?.townHall||scout.townHall)||null;
-    const limits=th?{townHall:th,armyHousing:armyCap[th],spellHousing:spellCap[th],housingPerTroop:troopHousing}:{housingPerTroop:troopHousing};
-    const armyRules='Use only real troop and spell names. The army must fit the housing limits in armyLimits (count x housing per troop). Heroes go in heroes, never in army, and each hero appears once.';
+    const lim=resolveLimits(attacker),th=lim.townHall;
+    const limits={townHall:th,armyHousing:lim.housing,spellHousing:lim.spellSpace,capacitySource:lim.source,enemyTownHall:Number(scout.townHall)||null,housingPerTroop:troopHousing};
+    const armyRules='Use only real troop and spell names. The army must fit the attacker\'s own housing in armyLimits exactly (sum of count x housing per troop must not exceed armyHousing; spell space must not exceed spellHousing). The enemy Town Hall does not change your capacity. Heroes go in heroes, never in army, and each hero appears once.';
+    const ledger=new Ledger();
+    const resolveRule='Answer every objection in openObjections whose status is "open" in resolutions: action "fixed" only if you changed the plan to address it (code compares the plan with the one the objection was raised on and rejects unchanged fixes), or "dismissed" with concrete evidence from the scout report, past attacks or player rules.';
+    const reviseSchema=battleSchema.replace(/\}$/,', response:string, resolutions:[{objection:string, action:"fixed"|"dismissed", change:string, evidence:string}]}');
     let check;
-    const audit=round=>{check=validateArmy(plan,th);this.emit(id,ctl,'guardrail',{round,violations:check.problems,army:{housing:check.housing,capacity:check.capacity,spellSpace:check.spellSpace,spellCapacity:check.spellCapacity,townHall:th}});};
+    const audit=round=>{check=validateArmy(plan,attacker);this.emit(id,ctl,'guardrail',{round,violations:check.problems,army:{housing:check.housing,capacity:check.capacity,spellSpace:check.spellSpace,spellCapacity:check.spellCapacity,townHall:th,source:check.source,enemyTownHall:limits.enemyTownHall}});};
+    const showLedger=round=>{if(ledger.items.length)this.emit(id,ctl,'objections',{round,items:ledger.public(),unresolved:ledger.unresolved().map(o=>o.id)});};
+    const revise=async(instr,data,round,headline)=>{
+      const revised=await ask1('tactician',instr,data,input.images);
+      const {resolutions,response}=revised||{};
+      plan=normalizePlan(revised);delete plan.resolutions;delete plan.response;
+      ledger.answer(resolutions,plan,round);ledger.recheck(plan);
+      this.emit(id,ctl,'revision',{agent:'tactician',round,headline:text(response)||headline||plan.strategy,value:plan,resolutions:list(resolutions)});
+      audit(round);showLedger(round);
+    };
     let plan=normalizePlan(await ask1('tactician','Propose the attack. Return '+battleSchema+'. '+armyRules+' Spell and funnel coordinates must sit on the image. Steps are timed raid callouts from deployment to the end.',
       {request:input.request,notes:input.notes,scout,pastAttacks:history,player:input.player,armyLimits:limits},input.images));
     this.emit(id,ctl,'proposal',{agent:'tactician',round:1,headline:plan.strategy,value:plan});
@@ -277,27 +477,26 @@ class WarRoom{
     let critiques=[],approved=false,round=0;const allTraps=[];
     for(round=1;round<=cfg.rounds;round++){
       critiques=await Promise.all(critics.map(async role=>{
-        const c=await ask1(role,'Critique the attack plan. Return {approve:boolean, issues:[{severity:"high"|"medium"|"low",issue:string,fix:string,x:number|null,y:number|null}], trapZones:[{x:number,y:number,r:number,note:string}]}. Check trap zones, Clan Castle lure, funnel and pathing, spell timing, hero ability timing, army levels and player rules.',
-          {request:input.request,scout,plan,pastAttacks:history,armyLimits:limits,armyViolations:check.problems},input.images);
+        const c=await ask1(role,'Critique the attack plan. Return {approve:boolean, issues:[{severity:"high"|"medium"|"low",area:"entry"|"funnel"|"spells"|"army"|"heroes"|"timing"|"other",issue:string,fix:string,x:number|null,y:number|null}], trapZones:[{x:number,y:number,r:number,note:string}], followUp:[{objection:string,resolved:boolean,note:string}]}. Check trap zones, Clan Castle lure, funnel and pathing, spell timing, hero ability timing, army levels and player rules. For each of your own objections in openObjections that is fixed or disputed, say in followUp whether it is really resolved. Do not repeat objections that are already listed.',
+          {request:input.request,scout,plan,pastAttacks:history,armyLimits:limits,armyViolations:check.problems,openObjections:ledger.view().filter(o=>o.by===role)},input.images);
         c.issues=list(c.issues).map(i=>i&&i.x!=null?clampPoint(i):i);c.trapZones=list(c.trapZones).map(clampPoint);allTraps.push(...c.trapZones);
         const top=c.issues.find(i=>i?.severity==='high')||c.issues[0];
         this.emit(id,ctl,'critique',{agent:role,round:round+1,headline:c.approve?'Approves the plan.'+(top?' Note: '+text(top.issue):''):text(top?.issue)||'Requests changes.',value:c});
-        return c;
+        return {role,c};
       }));
-      approved=!check.problems.length&&critiques.every(c=>c.approve===true&&!list(c.issues).some(i=>i?.severity==='high'));
+      for(const {role,c} of critiques){ledger.followUp(role,c,round+1);ledger.raise(role,round+1,c,plan);}
+      critiques=critiques.map(x=>x.c);
+      showLedger(round+1);
+      approved=!check.problems.length&&!ledger.unresolved().length&&critiques.every(c=>c.approve===true&&!list(c.issues).some(i=>i?.severity==='high'));
       if(approved)break;
-      const revised=await ask1('tactician','Revise the attack to resolve the critiques and every army violation. Return '+battleSchema.replace(/\}$/,', response:string}')+'. '+armyRules+' In response, say which objections you accepted and which you rejected with evidence.',
-        {request:input.request,scout,plan,critiques,pastAttacks:history,armyLimits:limits,armyViolations:check.problems},input.images);
-      plan=normalizePlan(revised);
-      this.emit(id,ctl,'revision',{agent:'tactician',round:round+1,headline:text(revised.response)||plan.strategy,value:plan});
-      audit(round+1);
+      await revise('Revise the attack to resolve the critiques and every army violation. Return '+reviseSchema+'. '+armyRules+' '+resolveRule+' In response, summarise which objections you fixed and which you dismissed.',
+        {request:input.request,scout,plan,critiques,openObjections:ledger.view(),pastAttacks:history,armyLimits:limits,armyViolations:check.problems},round+1);
     }
     if(check.problems.length){
-      plan=normalizePlan(await ask1('tactician','Automated checks rejected your army. Fix every violation and keep the rest of the plan. Return '+battleSchema+'. '+armyRules,{request:input.request,scout,plan,armyLimits:limits,armyViolations:check.problems},[]));
-      this.emit(id,ctl,'revision',{agent:'tactician',round:round+1,headline:'Fixed army to pass automated checks.',value:plan});
-      audit(round+1);
+      await revise('Automated checks rejected your army. Fix every violation and keep the rest of the plan. Return '+reviseSchema+'. '+armyRules,{request:input.request,scout,plan,openObjections:ledger.view(),armyLimits:limits,armyViolations:check.problems},round+1,'Fixed army to pass automated checks.');
       if(check.problems.length){
-        const fixed=fitArmy(plan,th);plan=normalizePlan(fixed.plan);
+        if(check.problems.some(p=>p.rule==='army-capacity'))throw Error('Guardrails blocked the attack: '+check.problems.map(p=>p.text).join(' '));
+        const fixed=fitArmy(plan,attacker);plan=normalizePlan(fixed.plan);ledger.recheck(plan);
         this.emit(id,ctl,'guardrail',{round:round+1,autoFixed:fixed.notes,violations:[],army:null});
         audit(round+1);
         if(check.problems.length)throw Error('Guardrails blocked the attack: '+check.problems.map(p=>p.text).join(' '));
@@ -307,23 +506,29 @@ class WarRoom{
     let verdict;
     if(cfg.reviewer){
       for(let attempt=1;attempt<=2;attempt++){
-        verdict=await ask1('reviewer','Verify the final attack. Return {approved:boolean, briefing:string, ruleChecks:[{rule:string,ok:boolean,note:string}], callouts:[{time:string,call:string}], concerns:[string]}. The briefing is plain English for the player, under 150 words.',
-          {request:input.request,scout,plan,critiques,pastAttacks:history,budgetUsed:ctl.meter,armyCheck:check},input.images);
-        this.emit(id,ctl,'verdict',{agent:'reviewer',round:round+2,headline:(verdict.approved?'Approved. ':'Rejected. ')+text(verdict.briefing||list(verdict.concerns)[0]),value:verdict});
+        verdict=await ask1('reviewer','Verify the final attack. Return {approved:boolean, briefing:string, ruleChecks:[{rule:string,ok:boolean,note:string}], callouts:[{time:string,call:string}], concerns:[string], objectionRulings:[{objection:string,accept:boolean,note:string}]}. The briefing is plain English for the player, under 150 words. Every high-severity objection must be fixed or dismissed with evidence; rule on each "disputed" objection in objectionRulings.',
+          {request:input.request,scout,plan,critiques,objections:ledger.view(),pastAttacks:history,budgetUsed:ctl.meter,armyCheck:check,armyLimits:limits},input.images);
+        ledger.rule(verdict.objectionRulings);
+        const open=ledger.unresolved();
+        if(verdict.approved===true&&open.length){
+          // Code overrules an approval that leaves a serious objection unanswered.
+          verdict={...verdict,approved:false,overruled:true,concerns:[...list(verdict.concerns),...open.map(o=>'Unresolved objection '+o.id+' from '+(roleTitle[o.by]||o.by)+': '+o.issue+(o.note?' ('+o.note+')':''))]};
+        }
+        this.emit(id,ctl,'verdict',{agent:'reviewer',round:round+2,headline:(verdict.overruled?'Approval overruled: '+open.length+' objection(s) unresolved. ':verdict.approved?'Approved. ':'Rejected. ')+text(verdict.overruled?open[0].issue:verdict.briefing||list(verdict.concerns)[0]),value:verdict});
+        showLedger(round+2);
         if(verdict.approved===true||attempt===2)break;
-        plan=normalizePlan(await ask1('tactician','The Chief Reviewer rejected the plan. Fix the concerns. Return '+battleSchema+'. '+armyRules,{request:input.request,scout,plan,concerns:verdict.concerns,ruleChecks:verdict.ruleChecks,armyLimits:limits},input.images));
-        this.emit(id,ctl,'revision',{agent:'tactician',round:round+2,headline:plan.strategy,value:plan});
-        audit(round+2);
-        if(check.problems.length){const fixed=fitArmy(plan,th);plan=normalizePlan(fixed.plan);this.emit(id,ctl,'guardrail',{round:round+2,autoFixed:fixed.notes,violations:[],army:null});audit(round+2);}
+        await revise('The Chief Reviewer rejected the plan. Fix the concerns. Return '+reviseSchema+'. '+armyRules+' '+resolveRule,{request:input.request,scout,plan,concerns:verdict.concerns,ruleChecks:verdict.ruleChecks,openObjections:ledger.view(),armyLimits:limits},round+2);
+        if(check.problems.length&&!check.problems.some(p=>p.rule==='army-capacity')){const fixed=fitArmy(plan,attacker);plan=normalizePlan(fixed.plan);ledger.recheck(plan);this.emit(id,ctl,'guardrail',{round:round+2,autoFixed:fixed.notes,violations:[],army:null});audit(round+2);}
         if(check.problems.length)throw Error('Guardrails blocked the revised attack: '+check.problems.map(p=>p.text).join(' '));
       }
+      if(ledger.unresolved().length)throw Error('Unresolved high-severity objections blocked the attack: '+ledger.summary());
       if(verdict.approved!==true)throw Error('The Chief Reviewer did not approve the attack: '+list(verdict.concerns).map(text).join('; '));
     }else{
-      if(!approved)throw Error('No consensus: the critics still object after '+cfg.rounds+' rounds. Minority report: '+critiques.flatMap(c=>list(c.issues)).map(i=>text(i?.issue)).filter(Boolean).slice(0,4).join('; '));
+      if(!approved)throw Error('No consensus: the critics still object after '+cfg.rounds+' rounds. Minority report: '+(ledger.unresolved().length?ledger.summary():critiques.flatMap(c=>list(c.issues)).map(i=>text(i?.issue)).filter(Boolean).slice(0,4).join('; ')));
       const brief=await ask1('tactician','Every critic approved. Write the player briefing. Return {briefing:string, callouts:[{time:string,call:string}]}. Under 150 words.',{request:input.request,plan},[]);
       verdict={approved:true,briefing:text(brief.briefing),callouts:list(brief.callouts),ruleChecks:[],consensus:critics.length+1};
     }
-    const blueprint={plan,armyCheck:check,defenses:scout.defenses,clanCastle:scout.clanCastle||null,trapZones,briefing:text(verdict.briefing),ruleChecks:list(verdict.ruleChecks),callouts:list(verdict.callouts).length?list(verdict.callouts):plan.steps,townHall:scout.townHall??null};
+    const blueprint={plan,armyCheck:check,attacker:{townHall:th,armyCapacity:lim.housing,spellCapacity:lim.spellSpace,source:lim.source},objections:ledger.public(),defenses:scout.defenses,clanCastle:scout.clanCastle||null,trapZones,briefing:text(verdict.briefing),ruleChecks:list(verdict.ruleChecks),callouts:list(verdict.callouts).length?list(verdict.callouts):plan.steps,townHall:scout.townHall??null};
     this.emit(id,ctl,'blueprint',blueprint);
     this.db.prepare('INSERT INTO war_attacks(run_id,created,base,plan) VALUES(?,?,?,?)').run(id,Date.now(),text(scout.summary).slice(0,400)+(scout.townHall?' (TH'+scout.townHall+')':''),JSON.stringify(plan));
     this.council.event(id,'decision',{decision:blueprint.briefing||plan.strategy,rubric:{},mode:cfg.reviewer?'reviewed':'consensus'});
@@ -347,55 +552,73 @@ class WarRoom{
 
   async village(id,cfg,input,ctl){
     const memory=this.memory(),critics=['critic','critic2','critic3','critic4'].slice(0,cfg.critics);
-    const war=warWindows(memory.war);
+    let war=warWindows(memory.war);
     const village=summarizeVillage(input.village);
     const ask1=(role,instr,data,images=[])=>this.call(id,cfg,ctl,role,instr,data,{images,memory});
-    const state=await ask1('scout','Read the village state. Return {townHall:number|null, summary:string, builders:{total:number, busy:[{track:"builder1".."builderN", target:string, remainingHours:number}]}, lab:{busy:boolean,target:string,remainingHours:number}, heroes:[{name:string,level:number,upgrading:boolean,remainingHours:number}], resources:{gold:number|null,elixir:number|null,darkElixir:number|null}, idle:[string], uncertainty:string}. Use the export summary, player API data, screenshots and notes. Do not invent levels.',
+    const state=await ask1('scout','Read the village state. Return {townHall:number|null, summary:string, builders:{total:number, busy:[{track:"builder1".."builderN", target:string, remainingHours:number}]}, lab:{busy:boolean,target:string,remainingHours:number}, petHouse:{exists:boolean,busy:boolean,target:string,remainingHours:number}, heroes:[{name:string,level:number,upgrading:boolean,remainingHours:number}], resources:{gold:number|null,elixir:number|null,darkElixir:number|null}, idle:[string], uncertainty:string}. Use the export summary, player API data, screenshots and notes. Do not invent levels.',
       {request:input.request,village,player:input.player,notes:input.notes},input.images);
     this.emit(id,ctl,'scout',{agent:'scout',round:1,headline:text(state.summary)||'Village read.',value:state});
     const busy=[...list(state.builders?.busy).map(b=>({track:text(b.track),target:text(b.target),remainingHours:num(b.remainingHours,0,24*60,0)})),
-      ...(state.lab?.busy?[{track:'lab',target:text(state.lab.target),remainingHours:num(state.lab.remainingHours,0,24*60,0)}]:[])];
+      ...(state.lab?.busy?[{track:'lab',target:text(state.lab.target),remainingHours:num(state.lab.remainingHours,0,24*60,0)}]:[]),
+      ...(state.petHouse?.busy?[{track:'pet',target:text(state.petHouse.target),remainingHours:num(state.petHouse.remainingHours,0,24*60,0)}]:[])];
     const builderCount=num(state.builders?.total,1,7,0)||busy.filter(b=>b.track.startsWith('builder')).length;
-    const tracks=[...Array.from({length:builderCount},(_,i)=>'builder'+(i+1)),'lab'];
+    const townHall=Number(state.townHall||village?.townHall||memory.profile?.townHall||input.player?.townHall)||null;
+    // Pet House and Blacksmith get their own lanes when the village has them (or when the Town Hall is unknown).
+    const has=w=>w==='pet'&&state.petHouse?.exists===true||!townHall||townHall>=unlocks[w].th;
+    const tracks=[...Array.from({length:builderCount},(_,i)=>'builder'+(i+1)),'lab',...['pet','blacksmith'].filter(has)];
     const context={request:input.request,villageState:state,tracks,village,player:input.player,notes:input.notes,warSchedule:war,nowIso:new Date().toISOString(),busyTracks:busy};
-    let schedule=packSchedule(normalizeSchedule(await ask1('economy','Propose a prioritised upgrade plan for the next 14 days. Return '+scheduleSchema+'.',context)),tracks,busy,war,memory.rules);
-    let violations=checkSchedule(schedule,memory.rules,war,busy,tracks);
-    this.emit(id,ctl,'proposal',{agent:'economy',round:1,headline:schedule.summary,value:schedule});
-    this.emit(id,ctl,'guardrail',{violations,windows:war.windows});
+    const pack=proposal=>packSchedule(proposal,tracks,busy,war,memory.rules,{townHall});
+    let proposal,schedule,violations;
+    const plan=(raw,agent,round,headline,extra={})=>{
+      const before=schedule;
+      proposal=normalizeSchedule(raw);schedule=pack(proposal);violations=checkSchedule(schedule,memory.rules,war,busy,tracks);
+      const moves=scheduleMoves(before,schedule);
+      this.emit(id,ctl,before?'revision':'proposal',{agent,round,headline:headline||schedule.summary,value:schedule,moves,...extra});
+      this.emit(id,ctl,'guardrail',{violations,windows:war.windows,deferred:schedule.deferred});
+    };
+    // A war-time override changes the war window; code re-places the same upgrades immediately, no model call needed.
+    const followWar=round=>{
+      if(!ctl.war)return;
+      const next=ctl.war;ctl.war=null;
+      war=warWindows(next);context.warSchedule=war;
+      plan(proposal,'scheduler',round,'War window moved by commander override. Re-placed '+schedule.items.length+' upgrades.',{override:next});
+    };
+    plan(await ask1('economy','Propose a prioritised upgrade plan for the next 14 days. Return '+scheduleSchema+'.',context),'economy',1);
+    followWar(1);
     let critiques=[],approved=false,round;
     for(round=1;round<=cfg.rounds;round++){
       critiques=await Promise.all(critics.map(async role=>{
-        const c=await ask1(role,'Critique the upgrade schedule. Return {approve:boolean, issues:[{severity:"high"|"medium"|"low",item:string,issue:string,fix:string}]}. Check idle builders or lab, hero availability for war, resource and storage caps, loot efficiency, magic item use and player rules. Automated rule violations are listed in guardrailViolations; any violation is a high-severity issue.',
+        const c=await ask1(role,'Critique the upgrade schedule. Return {approve:boolean, issues:[{severity:"high"|"medium"|"low",item:string,issue:string,fix:string}]}. Check idle builders or lab, hero availability for war, resource and storage caps, loot efficiency, magic item use and player rules. Automated rule violations are listed in guardrailViolations; any violation is a high-severity issue. Upgrades the scheduler could not place are in schedule.deferred with the reason.',
           {...context,schedule,guardrailViolations:violations});
         const top=list(c.issues).find(i=>i?.severity==='high')||list(c.issues)[0];
         this.emit(id,ctl,'critique',{agent:role,round:round+1,headline:c.approve?'Approves the schedule.'+(top?' Note: '+text(top.issue):''):text(top?.issue)||'Requests changes.',value:c});
         return c;
       }));
+      followWar(round+1);
       approved=!violations.length&&critiques.every(c=>c.approve===true&&!list(c.issues).some(i=>i?.severity==='high'));
       if(approved)break;
       const revised=await ask1('economy','Revise the upgrade plan to resolve every critique and every guardrail violation (add upgrades for idle workers, reorder priorities). Return '+scheduleSchema.replace(/\}$/,', response:string}')+'.',{...context,schedule,critiques,guardrailViolations:violations});
-      schedule=packSchedule(normalizeSchedule(revised),tracks,busy,war,memory.rules);violations=checkSchedule(schedule,memory.rules,war,busy,tracks);
-      this.emit(id,ctl,'revision',{agent:'economy',round:round+1,headline:text(revised.response)||schedule.summary,value:schedule});
-      this.emit(id,ctl,'guardrail',{violations,windows:war.windows});
+      plan(revised,'economy',round+1,text(revised.response));
+      followWar(round+1);
     }
     if(violations.length){
       const fixed=await ask1('economy','Automated checks rejected the schedule. Fix every violation in guardrailViolations and keep the rest. Return '+scheduleSchema.replace(/\}$/,', response:string}')+'.',{...context,schedule,guardrailViolations:violations});
-      schedule=packSchedule(normalizeSchedule(fixed),tracks,busy,war,memory.rules);violations=checkSchedule(schedule,memory.rules,war,busy,tracks);
-      this.emit(id,ctl,'revision',{agent:'economy',round:round+1,headline:text(fixed.response)||'Fixed schedule to pass automated checks.',value:schedule});
-      this.emit(id,ctl,'guardrail',{violations,windows:war.windows});
+      plan(fixed,'economy',round+1,text(fixed.response)||'Fixed schedule to pass automated checks.');
+      followWar(round+1);
       if(violations.length)throw Error('Guardrails blocked the schedule: '+violations.map(v=>v.text).join(' '));
     }
     let verdict;
     if(cfg.reviewer){
       for(let attempt=1;attempt<=2;attempt++){
-        verdict=await ask1('reviewer','Verify the final upgrade schedule. Return {approved:boolean, briefing:string, ruleChecks:[{rule:string,ok:boolean,note:string}], concerns:[string]}. The briefing is plain English for the player, under 150 words, starting with what to do right now.',
+        verdict=await ask1('reviewer','Verify the final upgrade schedule. Return {approved:boolean, briefing:string, ruleChecks:[{rule:string,ok:boolean,note:string}], concerns:[string]}. The briefing is plain English for the player, under 150 words, starting with what to do right now. Mention any deferred upgrade and why.',
           {...context,schedule,critiques,guardrailViolations:violations,budgetUsed:ctl.meter});
-        this.emit(id,ctl,'verdict',{agent:'reviewer',round:round+1+attempt,headline:(verdict.approved?'Approved. ':'Rejected. ')+text(verdict.briefing||list(verdict.concerns)[0]),value:verdict});
+        followWar(round+1+attempt);
+        if(verdict.approved===true&&violations.length)verdict={...verdict,approved:false,overruled:true,concerns:[...list(verdict.concerns),...violations.map(v=>v.text)]};
+        this.emit(id,ctl,'verdict',{agent:'reviewer',round:round+1+attempt,headline:(verdict.overruled?'Approval overruled by rule checks. ':verdict.approved?'Approved. ':'Rejected. ')+text(verdict.briefing||list(verdict.concerns)[0]),value:verdict});
         if(verdict.approved===true||attempt===2)break;
         const revised=await ask1('economy','The Chief Reviewer rejected the schedule. Resolve every concern. Return '+scheduleSchema.replace(/\}$/,', response:string}')+'.',{...context,schedule,concerns:verdict.concerns,reviewerBriefing:verdict.briefing});
-        schedule=packSchedule(normalizeSchedule(revised),tracks,busy,war,memory.rules);violations=checkSchedule(schedule,memory.rules,war,busy,tracks);
-        this.emit(id,ctl,'revision',{agent:'economy',round:round+1+attempt,headline:text(revised.response)||schedule.summary,value:schedule});
-        this.emit(id,ctl,'guardrail',{violations,windows:war.windows});
+        plan(revised,'economy',round+1+attempt,text(revised.response));
+        followWar(round+1+attempt);
         if(violations.length)throw Error('Guardrails blocked the revised schedule: '+violations.map(v=>v.text).join(' '));
       }
       if(verdict.approved!==true)throw Error('The Chief Reviewer did not approve the schedule: '+list(verdict.concerns).map(text).join('; '));
@@ -404,9 +627,10 @@ class WarRoom{
       const brief=await ask1('economy','Every critic approved. Write the player briefing. Return {briefing:string}. Under 150 words, starting with what to do right now.',{schedule});
       verdict={approved:true,briefing:text(brief.briefing),ruleChecks:[]};
     }
-    this.emit(id,ctl,'schedule',{...schedule,windows:war.windows,violations,briefing:text(verdict.briefing),ruleChecks:list(verdict.ruleChecks),busy});
+    const first=this.council.read(id).events.find(e=>e.kind==='proposal')?.data.value;
+    this.emit(id,ctl,'schedule',{...schedule,windows:war.windows,violations,briefing:text(verdict.briefing),ruleChecks:list(verdict.ruleChecks),busy,moves:scheduleMoves(first,schedule)});
     this.council.event(id,'decision',{decision:text(verdict.briefing)||schedule.summary,rubric:{},mode:cfg.reviewer?'reviewed':'consensus'});
     this.council.state(id,'complete');
   }
 }
-module.exports={WarRoom,defaults,defaultRules,checkSchedule,packSchedule,warWindows,roleTitle};
+module.exports={WarRoom,defaults,defaultRules,checkSchedule,packSchedule,scheduleMoves,parseWarOverride,warWindows,roleTitle};

@@ -7,7 +7,7 @@
   liveButton.className = 'cc-war-only cc-usb-launch';
   liveButton.setAttribute('aria-haspopup', 'dialog');
   liveButton.setAttribute('aria-controls', 'cc-settings-dialog');
-  liveButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18V4m-3 3 3-3 3 3M7 10v3l5 3m5-7v3l-5 3"/><circle cx="12" cy="20" r="2"/><circle cx="7" cy="9" r="1"/><rect x="16" y="6" width="2" height="2"/></svg><span>Live USB</span>';
+  liveButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18V4m-3 3 3-3 3 3M7 10v3l5 3m5-7v3l-5 3"/><circle cx="12" cy="20" r="2"/><circle cx="7" cy="9" r="1"/><rect x="16" y="6" width="2" height="2"/></svg><span>Live war</span>';
   get('pref-appearance').replaceWith(get('pref-usb'));
   get('open').before(liveButton);
   liveButton.onclick = () => window.ccWar.openSettings('usb');
@@ -20,10 +20,27 @@
   get('pref-usb').addEventListener('toggle', () => {
     if (!get('pref-usb').open) stopCoaching();
   });
+  const intervals = {api: [[30, '30 seconds'], [60, '1 minute'], [120, '2 minutes']], usb: [[3, '3 seconds'], [5, '5 seconds'], [10, '10 seconds']]};
+  const hints = {
+    api: 'Reads your clan\'s current war (including Clan War League) from the official Clash of Clans API and calls who should hit which base. Needs a coc token under Provider API keys, registered for this PC\'s IP address.',
+    usb: 'Optional: sends your phone screen to the coach for in-raid calls. Connect an Android phone and authorize USB debugging.'
+  };
+  function syncSource() {
+    const source = usb('source').value;
+    usb('seconds').replaceChildren(...intervals[source].map(([v, t]) => new Option(t, v, false, v === (source === 'api' ? 60 : 5))));
+    usb('hint').textContent = hints[source];
+    usb('clan-label').hidden = source !== 'api';
+    if (source === 'api' && !usb('clan').value) usb('clan').value = window.ccWar?.profile?.()?.clanTag || '';
+  }
+  usb('source').onchange = syncSource;
+  get('pref-usb').addEventListener('toggle', () => { if (get('pref-usb').open) syncSource(); });
+  syncSource();
   usb('start').onclick = () => {
     coachingRequested = true;
     usb('history').replaceChildren();
-    liveAction('start', {seat:usb('model').value.trim(), seconds:Number(usb('seconds').value), briefing:window.ccWar?.liveBriefing()});
+    usb('war').hidden = true;
+    liveAction('start', {seat: usb('model').value, seconds: Number(usb('seconds').value), source: usb('source').value,
+      clanTag: usb('clan').value.trim(), briefing: window.ccWar?.liveBriefing()});
   };
   usb('stop').onclick = stopCoaching;
   usb('question').onsubmit = event => {
@@ -34,12 +51,24 @@
   window.addEventListener('message', ({data:m}) => {
     if (m?.type !== 'usbLive') return;
     coachingRequested = !!m.active;
-    for (const id of ['model','seconds','start']) usb(id).disabled = m.active;
+    for (const id of ['model','seconds','start','source','clan']) usb(id).disabled = m.active;
     for (const id of ['stop','text','ask']) usb(id).disabled = !m.active;
     usb('status').textContent = m.message || 'Coaching · latest reply in ' + (m.elapsed / 1000).toFixed(1) + ' s';
+    if (m.war) {
+      const w = m.war;
+      usb('war').hidden = false;
+      usb('war').textContent = (w.cwl ? 'CWL' : 'War') + ' vs ' + (w.opponent || 'opponent') + ' · ' + w.score.us + '–' + w.score.them + ' stars · ' +
+        (w.state === 'preparation' ? 'starts in ' + w.hoursToStart + ' h' : w.hoursLeft + ' h left') + ' · ' + w.attacksLeft + ' attacks left · ' + w.openTargets + ' bases not three-starred';
+    }
     if (m.call) {
       const row = document.createElement('li');
       row.textContent = (m.question ? 'You asked “' + m.question + '” · ' : '') + '[' + m.urgency + '] ' + m.call + ' — ' + m.why;
+      if (m.assignments?.length || m.warnings?.length) {
+        const list = document.createElement('ul');
+        for (const a of m.assignments || []) { const li = document.createElement('li'); li.textContent = '#' + a.attacker + ' ' + a.attackerName + ' → enemy #' + a.target + ' ' + a.targetName + (a.why ? ' — ' + a.why : ''); list.append(li); }
+        for (const w of m.warnings || []) { const li = document.createElement('li'); li.textContent = 'Removed by rule check: ' + w; list.append(li); }
+        row.append(list);
+      }
       usb('history').prepend(row);
       if (usb('history').children.length > 12) usb('history').lastElementChild.remove();
     }

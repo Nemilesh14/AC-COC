@@ -10,7 +10,7 @@
   let run = null, warConfig = null, memory = null, tab = 'map', currentRunId = null;
   let images = [], village = '', includePlayer = false;
   const assets = new Map();
-  const layers = {defenses: true, cc: true, traps: true, entry: true, funnel: true, spells: true, callouts: true};
+  const layers = {defenses: true, cc: true, traps: true, entry: true, funnel: true, spells: true, callouts: true, objections: true};
 
   function el(tag, text, cls) {
     const n = document.createElement(tag);
@@ -83,11 +83,31 @@
   };
 
   // ---------- map ----------
+  function objectionColor(status) { return status === 'fixed' ? 'var(--war-green)' : status === 'dismissed' ? 'var(--war-blue)' : status === 'disputed' ? 'var(--war-amber)' : 'var(--war-red)'; }
+  function objectionState(o) {
+    const r = o.resolution || {};
+    if (o.status === 'fixed') return 'Fixed: ' + (r.change || 'plan changed') + ' (' + (r.verified || 'verified by code') + ')';
+    if (o.status === 'dismissed') return 'Dismissed with evidence: ' + r.evidence + ' (accepted by ' + (r.acceptedBy || 'the team') + ')';
+    if (o.status === 'disputed') return 'Dismissal awaiting acceptance: ' + r.evidence;
+    return 'Open' + (o.note ? ': ' + o.note : '');
+  }
+  function renderObjections(items) {
+    const box = get('war-objections'); box.replaceChildren();
+    if (!items.length) return;
+    box.append(el('h4', 'Objections · ' + items.filter(o => o.status === 'fixed' || o.status === 'dismissed').length + ' of ' + items.length + ' resolved'));
+    for (const o of items) {
+      const row = el('div', null, 'cc-objection is-' + o.status);
+      const head = el('div', null, 'cc-objection-head');
+      head.append(el('strong', o.id), el('span', (o.by || '').replace(/^critic(\d)?$/, (m, n) => 'Critic' + (n ? ' ' + n : '')) + ' · ' + o.area), el('span', o.status, 'cc-objection-status'));
+      row.append(head, el('p', o.issue), el('p', '→ ' + objectionState(o), 'cc-objection-res'));
+      box.append(row);
+    }
+  }
   function threatColor(t) { return t === 'high' ? 'var(--war-red)' : t === 'medium' ? 'var(--war-amber)' : 'var(--war-blue)'; }
   function renderLayers() {
     const box = get('war-layers');
     if (box.childElementCount) return;
-    for (const [key, label] of Object.entries({defenses:'Defenses', cc:'Clan Castle', traps:'Trap zones', entry:'Entry', funnel:'Funnel', spells:'Spells', callouts:'Live calls'})) {
+    for (const [key, label] of Object.entries({defenses:'Defenses', cc:'Clan Castle', traps:'Trap zones', entry:'Entry', funnel:'Funnel', spells:'Spells', objections:'Objections', callouts:'Live calls'})) {
       const l = el('label'); const c = el('input'); c.type = 'checkbox'; c.checked = layers[key];
       c.onchange = () => { layers[key] = c.checked; renderMap(); };
       l.append(c, ' ' + label); box.append(l);
@@ -129,6 +149,24 @@
       const t = svg('text', {x: s.x, y: s.y + 1.1, class: 'cc-war-spell-text'}); t.textContent = String(i + 1); overlay.append(t);
     });
     if (layers.callouts) for (const c of callouts) overlay.append(svg('circle', {cx: c.x, cy: c.y, r: 2.6, class: 'cc-war-callout'}, c.call));
+    // Objections and their resolutions, on the map together.
+    const objections = blueprint?.objections || last(['objections'])?.items || [];
+    if (layers.objections) for (const o of objections) {
+      if (o.before && o.status === 'fixed' && layers.entry) {
+        const {x, y} = o.before, dx = 50 - x, dy = 50 - y, len = Math.hypot(dx, dy) || 1;
+        const sx = Math.max(1, Math.min(99, x - dx / len * 14)), sy = Math.max(1, Math.min(99, y - dy / len * 14));
+        overlay.append(svg('line', {x1: sx, y1: sy, x2: x, y2: y, class: 'cc-war-entry-old'}, 'Entry before ' + o.id + ': ' + (o.before.direction || '')));
+        label(sx, sy + 3.4, 'Entry before ' + o.id, 'var(--cc-muted)');
+      }
+      const at = o.x != null ? o : o.before;
+      if (!at) continue;
+      overlay.append(svg('circle', {cx: at.x, cy: at.y, r: 3.6, class: 'cc-war-objection is-' + o.status}, o.id + ' · ' + o.issue + ' — ' + objectionState(o)));
+      // Below the ring, so it does not collide with the defense label at the same spot.
+      const tag = svg('text', {x: at.x, y: Math.min(98, at.y + 7), fill: objectionColor(o.status), class: 'cc-war-label', 'text-anchor': 'middle'});
+      tag.textContent = o.id + (o.status === 'fixed' ? ' fixed' : o.status === 'dismissed' ? ' dismissed' : o.status === 'disputed' ? ' disputed' : ' open');
+      overlay.append(tag);
+    }
+    renderObjections(objections);
     const img = get('war-img');
     const asset = assets.get(run.id + ':0');
     const hasImage = run.config?.images > 0;
@@ -158,26 +196,41 @@
       const tick = el('span', h === 0 ? 'Now' : (h / 24) + 'd'); tick.style.left = pct(h); axis.append(tick);
     }
     box.append(axis);
-    const tracks = [...new Set([...busy.map(b => b.track), ...sched.items.map(i => i.track)])].sort();
+    const order = t => t.startsWith('builder') ? Number(t.slice(7)) : {lab: 100, pet: 101, blacksmith: 102}[t] ?? 200;
+    const tracks = [...new Set([...busy.map(b => b.track), ...sched.items.map(i => i.track)])].sort((a, b) => order(a) - order(b) || a.localeCompare(b));
     for (const track of tracks) {
       const row = el('div', null, 'cc-tl-row');
-      row.append(el('span', track.replace(/^builder/, 'Builder '), 'cc-tl-name'));
+      row.append(el('span', laneName(track), 'cc-tl-name'));
       const lane = el('div', null, 'cc-tl-lane');
       for (const w of windows) { const s = el('div', null, 'cc-tl-war'); s.style.left = pct(w.start); s.style.width = pct(w.end - w.start); s.title = w.label; lane.append(s); }
       for (const b of busy.filter(b => b.track === track)) { const s = el('div', 'busy', 'cc-tl-busy'); s.style.left = '0'; s.style.width = pct(b.remainingHours); s.title = 'Busy for ' + b.remainingHours + 'h'; lane.append(s); }
       for (const item of sched.items.filter(i => i.track === track)) {
         const bar = el('div', item.target, 'cc-tl-bar cat-' + item.category + (bad.has(item.id) ? ' cc-tl-bad' : ''));
         bar.style.left = pct(item.startHours); bar.style.width = 'max(4px,' + pct(item.durationHours) + ')';
-        bar.title = item.target + ' · ' + item.category + ' · starts in ' + item.startHours + 'h · ' + item.durationHours + 'h' + (item.cost ? ' · ' + item.cost : '') + (item.reason ? '\n' + item.reason : '');
+        bar.title = item.target + ' · ' + item.category + ' · starts in ' + item.startHours + 'h · ' + item.durationHours + 'h' + (item.cost ? ' · ' + item.cost : '') + (item.reason ? '\n' + item.reason : '') + (item.why ? '\nWhen: ' + item.why : '');
         lane.append(bar);
       }
       row.append(lane); box.append(row);
+    }
+    const deferred = sched.deferred || guard.deferred || [];
+    if (deferred.length) {
+      box.append(el('h4', 'Not scheduled'));
+      const ul = el('ul', null, 'cc-tl-notes'); deferred.forEach(d => ul.append(el('li', d.target + ' — ' + d.reason))); box.append(ul);
+    }
+    const moves = sched.moves || last(['revision'], e => e.data.moves?.length)?.moves || [];
+    if (moves.length) {
+      box.append(el('h4', 'What moved and why'));
+      const ul = el('ul', null, 'cc-tl-notes cc-tl-moves');
+      moves.forEach(m => { const li = el('li'); li.append(el('strong', m.target), el('span', ' ' + m.from + ' → ' + m.to), el('small', m.why || '')); ul.append(li); });
+      box.append(ul);
     }
     const legend = el('div', null, 'cc-tl-legend');
     for (const [c, t] of [['hero','Hero'],['offense','Offense'],['lab','Lab'],['defense','Defense'],['resource','Resource'],['wall','Walls']]) legend.append(el('span', t, 'cat-' + c));
     if (windows.length) legend.append(el('span', 'War window', 'cc-tl-war-key'));
     box.append(legend);
   }
+
+  function laneName(track) { return String(track).replace(/^builder(\d+)$/, 'Builder $1').replace(/^lab$/, 'Laboratory').replace(/^pet$/, 'Pet House').replace(/^blacksmith$/, 'Blacksmith'); }
 
   // ---------- briefing ----------
   function list(title, items, fmt) {
@@ -203,7 +256,8 @@
     }
     const s = sched || last(['revision', 'proposal'], e => e.data.agent === 'economy')?.value;
     if (s) {
-      box.append(...list('Upgrade order', [...(s.items || [])].sort((a, b) => a.startHours - b.startHours), i => (i.startHours ? 'In ' + i.startHours + 'h' : 'Now') + ' · ' + i.track + ' · ' + i.target + (i.reason ? ' — ' + i.reason : '')));
+      box.append(...list('Upgrade order', [...(s.items || [])].sort((a, b) => a.startHours - b.startHours), i => (i.startHours ? 'In ' + i.startHours + 'h' : 'Now') + ' · ' + laneName(i.track) + ' · ' + i.target + (i.reason ? ' — ' + i.reason : '') + (i.why ? ' (' + i.why + ')' : '')));
+      box.append(...list('Not scheduled', s.deferred, d => d.target + ' — ' + d.reason));
       box.append(...list('Magic items', s.magicItems, m => m.item + ': ' + m.use + (m.reason ? ' — ' + m.reason : '')));
       if (s.lootPlan) box.append(el('h4', 'Loot plan'), el('p', s.lootPlan));
     }
@@ -232,7 +286,7 @@
         const v = g.data.violations || [];
         if (g.data.autoFixed?.length) { box.append(el('p', 'Code repaired the army: ' + g.data.autoFixed.join(' '), 'cc-hint')); return; }
         const a = g.data.army;
-        const what = a ? 'Army check' + (a.capacity ? ' (' + a.housing + '/' + a.capacity + ' housing, ' + a.spellSpace + '/' + a.spellCapacity + ' spell space, TH' + a.townHall + ')' : ' (housing ' + a.housing + ')') : 'Schedule check';
+        const what = a ? 'Army check' + (a.capacity ? ' (' + a.housing + '/' + a.capacity + ' housing, ' + a.spellSpace + '/' + (a.spellCapacity ?? '?') + ' spell space; your capacity from ' + (a.source || 'TH' + a.townHall) + (a.enemyTownHall ? '; enemy base TH' + a.enemyTownHall : '') + ')' : ' (housing ' + a.housing + ', capacity unknown)') : 'Schedule check';
         box.append(el('p', what + ' ' + (i + 1) + ': ' + (v.length ? v.length + ' violation(s) — sent back for revision' : 'passed'), v.length ? 'cc-bad' : 'cc-good'));
         const ul = el('ul'); v.forEach(x => ul.append(el('li', x.text))); if (v.length) box.append(ul);
       });
@@ -266,12 +320,38 @@
     get('war-pause').querySelector('span').textContent = run.state === 'paused' ? 'Resume' : 'Pause';
     get('war-pause').querySelector('use').setAttribute('href', run.state === 'paused' ? '#cc-i-play' : '#cc-i-pause');
     get('war-after').hidden = !(run.config?.kind === 'battle' && last(['blueprint']));
+    renderQuestion(active);
     if (tab === 'map') renderMap();
     if (tab === 'timeline') renderTimeline();
     if (tab === 'briefing') renderBriefing();
     if (tab === 'guard') renderGuard();
   }
 
+  let questionKey = '';
+  function renderQuestion(active) {
+    const form = get('war-question');
+    const idx = run.events.findLastIndex(e => e.kind === 'question');
+    const q = idx >= 0 && !run.events.slice(idx).some(e => e.kind === 'answer') && active ? run.events[idx].data : null;
+    form.hidden = !q;
+    if (!q) { questionKey = ''; return; }
+    const key = run.id + ':' + idx;
+    if (key === questionKey) return;
+    questionKey = key;
+    get('war-question-head').textContent = q.headline || 'The War Room needs an answer';
+    get('war-question-text').textContent = q.message || '';
+    const fields = get('war-question-fields'); fields.replaceChildren();
+    for (const f of q.fields || []) {
+      const l = el('label', f.label); const i = el('input'); i.type = 'number'; i.name = f.key; i.inputMode = 'numeric';
+      if (memory?.profile?.[f.key]) i.value = memory.profile[f.key];
+      l.append(i); fields.append(l);
+    }
+  }
+  get('war-question').onsubmit = event => {
+    event.preventDefault();
+    const value = {};
+    for (const i of get('war-question-fields').querySelectorAll('input')) if (i.value.trim()) value[i.name] = Number(i.value);
+    send('warAnswer', value);
+  };
   get('war-pause').onclick = () => send(run?.state === 'paused' ? 'warResume' : 'warPause');
   get('war-stop').onclick = () => send('warStop');
   get('war-override-form').onsubmit = event => {
@@ -570,8 +650,13 @@
     });
     if (memory.war.nextWar) { const d = new Date(memory.war.nextWar); get('war-next').value = new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); }
     get('war-cwl').checked = !!memory.war.cwl;
+    get('clan-tag').value = memory.profile?.clanTag || '';
+    get('war-source').textContent = memory.war.source === 'coc-api'
+      ? 'From the Clash of Clans API: ' + (memory.war.cwl ? 'Clan War League' : 'war') + (memory.war.opponent ? ' vs ' + memory.war.opponent : '') + ', ' + new Date(memory.war.nextWar).toLocaleString() + ' to ' + new Date(memory.war.endTime).toLocaleString() + ' · synced ' + new Date(memory.war.fetched).toLocaleTimeString()
+      : 'Village plans refresh this from the Clash of Clans API when a coc token and clan tag are set.';
     const p = memory.profile || {};
     get('player-tag').value = p.playerTag || ''; get('profile-th').value = p.townHall || ''; get('profile-notes').value = p.notes || '';
+    get('profile-army').value = p.armyCapacity || ''; get('profile-spells').value = p.spellCapacity || '';
     get('player-summary').textContent = p.player ? p.player.name + ' · TH' + p.player.townHall + ' · heroes ' + p.player.heroes.map(h => h.name + ' ' + h.level).join(', ') + ' · fetched ' + (p.fetched || '').slice(0, 16).replace('T', ' ') : '';
     const attacks = get('attacks'); attacks.replaceChildren();
     if (!memory.attacks.length) attacks.append(el('p', 'No attacks planned yet.', 'cc-empty'));
@@ -597,9 +682,10 @@
   };
   get('profile-form').onsubmit = event => {
     event.preventDefault();
-    send('warRemember', {key: 'profile', value: {...(memory?.profile || {}), playerTag: get('player-tag').value.trim(), townHall: Number(get('profile-th').value) || null, notes: get('profile-notes').value}});
+    send('warRemember', {key: 'profile', value: {...(memory?.profile || {}), playerTag: get('player-tag').value.trim(), townHall: Number(get('profile-th').value) || null, armyCapacity: Number(get('profile-army').value) || null, spellCapacity: Number(get('profile-spells').value) || null, notes: get('profile-notes').value}});
     status('Profile saved.');
   };
+  get('war-sync').onclick = () => { const tag = get('clan-tag').value.trim(); send('warSync', tag); status('Reading the current war from the Clash of Clans API…'); };
   get('player-fetch').onclick = () => { const tag = get('player-tag').value.trim(); if (tag) send('warPlayer', tag); };
 
   window.addEventListener('message', ({data: m}) => {
@@ -644,6 +730,7 @@
   });
   window.ccWar = {
     liveBriefing: () => last(['blueprint'])?.briefing || '',
+    profile: () => memory?.profile || {},
     attachments: () => ({images, village, notes: '', player: includePlayer ? memory?.profile?.player || null : null}),
     openSettings, openTeam, openMemory
   };

@@ -156,4 +156,22 @@ function status(accounts = []) {
   });
 }
 
-module.exports = {CLIS, run, status, launcher, accountEnv, cleanEnv, loginCommand, signedIn};
+// Every account Studio knows: the default "This PC login" per CLI plus the accounts added under War Room team.
+function allAccounts(saved = []) {
+  const pc = Object.keys(CLIS).filter(cli => !saved.some(a => a.id === 'pc-' + cli)).map(cli => ({id: 'pc-' + cli, cli, label: 'This PC login', dir: null, maxInstances: 2}));
+  return [...pc, ...saved];
+}
+
+// Picks the account a CLI seat runs on and explains exactly what is missing. No API key is involved.
+function seatAccount(cli, accountId, saved = []) {
+  const info = CLIS[cli];
+  if (!info) return null;
+  const all = allAccounts(saved).filter(a => a.cli === cli);
+  const account = accountId ? all.find(a => a.id === accountId) : all.find(a => signedIn(cli, a)) || all[0];
+  if (!account) throw Error('The ' + info.label + ' account for this seat no longer exists. Pick another in War Room team → Accounts.');
+  if (!launcher(cli)) throw Error(info.label + ' is not installed. ' + (cli === 'claude-cli' ? 'Install Claude Code from claude.com/code.' : 'Reinstall Studio to restore the bundled CLI.'));
+  if (!signedIn(cli, account)) throw Error(info.label + ' (' + account.label + ') is not signed in. Open War Room team → Accounts and choose Sign in.');
+  return account;
+}
+
+module.exports = {CLIS, run, status, launcher, accountEnv, cleanEnv, loginCommand, signedIn, allAccounts, seatAccount};

@@ -7,6 +7,10 @@ const { randomUUID } = require('node:crypto');
 const { attach } = require('../runtime/home.cjs');
 const { nativeImage } = require('electron');
 const { liveCoach, screenshot } = require('../runtime/usb-live.cjs');
+const agents = require('../runtime/agents');
+const coc = require('../runtime/coc');
+const { splitSeat } = require('../runtime/providers');
+const warDefaults = require('../runtime/warroom').defaults;
 
 app.setName('AC Council Studio');
 const profile = path.resolve(path.dirname(process.execPath), 'data/user-data');
@@ -56,6 +60,20 @@ const live = liveCoach({
   keyFor(provider) {
     const encrypted = prefs['council.' + provider];
     return encrypted && safeStorage.decryptString(Buffer.from(encrypted, 'base64'));
+  },
+  // "tactician" means the same model and account as the War Room Tactician. CLI seats use their signed-in account, not an API key.
+  resolveSeat(value) {
+    const seat = value === 'tactician' ? (prefs['warroom.settings']?.seats?.tactician || warDefaults.seats.tactician) : value;
+    let parsed;
+    try { parsed = splitSeat(seat); } catch { return { seat }; }
+    if (!agents.CLIS[parsed.provider]) return { seat };
+    const account = agents.seatAccount(parsed.provider, parsed.account, prefs['warroom.accounts'] || []);
+    return { seat: parsed.provider + '/' + parsed.model + '#' + account.id, account };
+  },
+  async fetchWar(clanTag, signal) {
+    const encrypted = prefs['council.coc'];
+    const token = encrypted && safeStorage.decryptString(Buffer.from(encrypted, 'base64'));
+    return coc.summarizeWar(await coc.fetchCurrentWar(clanTag, token, signal));
   },
   async capture(signal) {
     let image = nativeImage.createFromBuffer(await screenshot(signal));

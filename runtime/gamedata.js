@@ -1,6 +1,7 @@
 'use strict';
-// Home-village army rules used to reject impossible attack plans. Capacities are approximate per Town Hall
-// and checked with a small tolerance; unit housing values follow the live game.
+// Home-village army rules used to reject impossible attack plans. Unit housing values follow the live game.
+// Capacity is checked exactly against the ATTACKER's camps: the player's own camp and spell capacity when known,
+// otherwise the maximum for the attacker's Town Hall (an upper bound, so under-upgraded camps can still overflow).
 const troops = {
   'barbarian':1,'archer':1,'giant':5,'goblin':1,'wall breaker':2,'balloon':5,'wizard':4,'healer':14,'dragon':20,'p.e.k.k.a':25,
   'baby dragon':10,'miner':6,'electro dragon':30,'yeti':18,'dragon rider':25,'electro titan':32,'root rider':20,'thrower':16,
@@ -29,8 +30,21 @@ function key(name) {
   return aliases[n] || n;
 }
 
-function validateArmy(plan, townHall) {
-  const th = Number(townHall) || null, problems = [];
+// limits: a Town Hall number, or {townHall, armyCapacity, spellCapacity} describing the attacker.
+function resolveLimits(limits) {
+  const l = typeof limits === 'object' && limits ? limits : {townHall: limits};
+  const th = Number(l.townHall) || null;
+  const ownArmy = Number(l.armyCapacity) > 0 ? Math.round(Number(l.armyCapacity)) : null;
+  const ownSpells = Number(l.spellCapacity) > 0 ? Math.round(Number(l.spellCapacity)) : null;
+  const housing = ownArmy ?? (th ? armyCap[th] ?? null : null);
+  const spellSpace = ownSpells ?? (th ? spellCap[th] ?? null : null);
+  return {townHall: th, housing, spellSpace,
+    source: ownArmy ? 'player camps' : housing ? 'Town Hall ' + th + ' maximum' : null,
+    spellSource: ownSpells ? 'player spell factories' : spellSpace ? 'Town Hall ' + th + ' maximum' : null};
+}
+
+function validateArmy(plan, limits) {
+  const lim = resolveLimits(limits), th = lim.townHall, problems = [];
   let housing = 0, spellSpace = 0;
   for (const entry of plan.army || []) {
     const name = key(entry?.unit), count = Number(entry?.count) || 0;
@@ -38,6 +52,7 @@ function validateArmy(plan, townHall) {
     if (sieges.has(name)) continue;
     if (spells[name]) { problems.push({rule: 'army', text: entry.unit + ' is a spell. List it under spells.'}); continue; }
     if (!troops[name]) { problems.push({rule: 'army', text: 'Unknown troop "' + entry.unit + '". Use real Clash of Clans troop names.'}); continue; }
+    if (!Number.isInteger(count) || count < 1) { problems.push({rule: 'army', text: entry.unit + ' needs a whole-number count of at least 1.'}); continue; }
     housing += troops[name] * count;
   }
   for (const entry of plan.spells || []) {
@@ -51,16 +66,18 @@ function validateArmy(plan, townHall) {
     if (!heroes[name]) { problems.push({rule: 'army', text: '"' + entry.hero + '" is not a home-village hero.'}); continue; }
     if (seen.has(name)) problems.push({rule: 'army', text: entry.hero + ' is listed twice; each hero can be deployed once.'});
     seen.add(name);
-    if (th && th < heroes[name]) problems.push({rule: 'army', text: entry.hero + ' unlocks at Town Hall ' + heroes[name] + '.'});
+    if (th && th < heroes[name]) problems.push({rule: 'army', text: entry.hero + ' unlocks at Town Hall ' + heroes[name] + '; your Town Hall is ' + th + '.'});
   }
-  if (th && armyCap[th] && housing > armyCap[th] * 1.05) problems.push({rule: 'army', text: 'Army needs ' + housing + ' housing space but Town Hall ' + th + ' camps hold about ' + armyCap[th] + '.'});
-  if (th && spellCap[th] && spellSpace > spellCap[th] + 1) problems.push({rule: 'army', text: 'Spells need ' + spellSpace + ' space but Town Hall ' + th + ' holds about ' + spellCap[th] + '.'});
-  return {problems, housing, spellSpace, capacity: th ? armyCap[th] || null : null, spellCapacity: th ? spellCap[th] || null : null};
+  // Exact: one housing space over is an illegal army.
+  if (lim.housing && housing > lim.housing) problems.push({rule: 'army', text: 'Army needs ' + housing + ' housing space but your camps hold ' + lim.housing + ' (' + lim.source + ').'});
+  if (lim.spellSpace && spellSpace > lim.spellSpace) problems.push({rule: 'army', text: 'Spells need ' + spellSpace + ' space but your spell factories hold ' + lim.spellSpace + ' (' + lim.spellSource + ').'});
+  if (!lim.housing) problems.push({rule: 'army-capacity', text: 'Your army camp capacity is unknown, so the army cannot be verified. Set your Town Hall or camp capacity.'});
+  return {problems, housing, spellSpace, capacity: lim.housing, spellCapacity: lim.spellSpace, townHall: th, source: lim.source, spellSource: lim.spellSource};
 }
 
 // Last-resort repair: keep the agents' choices but make the army legal.
-function fitArmy(plan, townHall) {
-  const th = Number(townHall) || null, notes = [];
+function fitArmy(plan, limits) {
+  const lim = resolveLimits(limits), th = lim.townHall, notes = [];
   const heroList = [...(plan.heroes || [])], seen = new Set(heroList.map(h => key(h?.hero)));
   let army = [];
   for (const entry of plan.army || []) {
@@ -72,7 +89,7 @@ function fitArmy(plan, townHall) {
   }
   const cleanHeroes = heroList.filter((h, i) => { const n = key(h?.hero); return heroes[n] && (!th || th >= heroes[n]) && heroList.findIndex(o => key(o?.hero) === n) === i; });
   if (cleanHeroes.length !== heroList.length) notes.push('Removed invalid or duplicate heroes.');
-  const cap = th ? armyCap[th] : null;
+  const cap = lim.housing;
   const housing = () => army.reduce((n, e) => n + (troops[key(e.unit)] || 0) * e.count, 0);
   if (cap && housing() > cap) {
     const before = housing(), factor = cap / before;
@@ -82,10 +99,10 @@ function fitArmy(plan, townHall) {
       if (!biggest) { army.pop(); continue; }
       biggest.count--;
     }
-    notes.push('Scaled army from ' + before + ' to ' + housing() + ' housing to fit Town Hall ' + th + ' camps (' + cap + ').');
+    notes.push('Scaled army from ' + before + ' to ' + housing() + ' housing to fit your camps (' + cap + ', ' + lim.source + ').');
   }
   let spellList = (plan.spells || []).filter(e => { if (spells[key(e?.spell)]) return true; notes.push('Removed unknown spell ' + e?.spell + '.'); return false; });
-  const scap = th ? spellCap[th] : null;
+  const scap = lim.spellSpace;
   const spellSpace = () => spellList.reduce((n, e) => n + spells[key(e.spell)] * (Number(e.count) || 1), 0);
   if (scap) while (spellSpace() > scap && spellList.length) {
     const last = spellList[spellList.length - 1];
@@ -96,4 +113,4 @@ function fitArmy(plan, townHall) {
   return {plan: {...plan, army, heroes: cleanHeroes, spells: spellList}, notes};
 }
 
-module.exports = {validateArmy, fitArmy, troops, spells, heroes, armyCap, spellCap};
+module.exports = {validateArmy, fitArmy, resolveLimits, troops, spells, heroes, armyCap, spellCap};

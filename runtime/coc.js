@@ -52,27 +52,126 @@ function summarizeVillage(text, now = Date.now()) {
 
 function normalTag(tag) {
   const clean = String(tag || '').trim().toUpperCase().replace(/^#/, '');
-  if (!/^[0289PYLQGRJCUV]{3,12}$/.test(clean)) throw Error('Enter a valid player tag, for example #2PP.');
+  if (!/^[0289PYLQGRJCUV]{3,12}$/.test(clean)) throw Error('Enter a valid player or clan tag, for example #2PP.');
   return clean;
 }
 
-async function fetchPlayer(tag, token, signal) {
-  if (!token) throw Error('Add a Clash of Clans API token in War Room memory first.');
-  const res = await fetch('https://api.clashofclans.com/v1/players/%23' + normalTag(tag), {
+// Official Clash of Clans API (developer.clashofclans.com). Tokens are bound to the caller's IP address.
+const API = 'https://api.clashofclans.com/v1';
+async function api(pathname, token, signal) {
+  if (!token) throw Error('Add a Clash of Clans API token under Provider API keys → coc first.');
+  const res = await fetch(API + pathname, {
     headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
     signal: signal || AbortSignal.timeout(15000)
   });
-  if (res.status === 403) throw Error('Clash of Clans API refused the token. Check that it is registered for this IP address.');
-  if (res.status === 404) throw Error('Player not found.');
+  if (res.status === 403) {
+    const body = await res.json().catch(() => ({}));
+    if (body.reason === 'accessDenied' && /war ?log/i.test(body.message || '') || body.reason === 'privateWarLog') throw Object.assign(Error('This clan\'s war log is private. Make it public in clan settings so the War Room can read the current war.'), { code: 'privateWarLog' });
+    throw Error('Clash of Clans API refused the token. Check that it is registered for this IP address.');
+  }
+  if (res.status === 404) throw Object.assign(Error('Not found on the Clash of Clans API.'), { code: 'notFound' });
+  if (res.status === 429) throw Error('Clash of Clans API rate limit reached. Wait a minute and try again.');
+  if (res.status === 503) throw Error('Clash of Clans API is in maintenance. Try again later.');
   if (!res.ok) throw Error('Clash of Clans API returned HTTP ' + res.status + '.');
-  const p = await res.json();
+  return res.json();
+}
+const tagPath = tag => '%23' + normalTag(tag);
+
+async function fetchPlayer(tag, token, signal) {
+  const p = await api('/players/' + tagPath(tag), token, signal).catch(e => { if (e.code === 'notFound') throw Error('Player not found.'); throw e; });
   const home = list => (list || []).filter(x => x.village === 'home').map(x => ({ name: x.name, level: x.level, maxLevel: x.maxLevel }));
   return {
     name: p.name, tag: p.tag, townHall: p.townHallLevel, townHallWeapon: p.townHallWeaponLevel,
     expLevel: p.expLevel, trophies: p.trophies, warStars: p.warStars, warPreference: p.warPreference,
+    clanTag: p.clan?.tag || null, clanName: p.clan?.name || null,
     heroes: home(p.heroes), troops: home(p.troops), spells: home(p.spells),
     equipment: (p.heroEquipment || []).map(x => ({ name: x.name, level: x.level, maxLevel: x.maxLevel }))
   };
 }
 
-module.exports = { summarizeVillage, fetchPlayer, normalTag, NAMES };
+// API times look like 20261204T120000.000Z.
+function cocTime(value) {
+  const m = /^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)(?:\.\d+)?Z$/.exec(String(value || ''));
+  return m ? Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : NaN;
+}
+
+// The clan's live war: a regular war, or today's Clan War League war when the clan is in a league.
+async function fetchCurrentWar(clanTag, token, signal) {
+  const tag = '#' + normalTag(clanTag);
+  let war = null, privateLog = null;
+  try { war = await api('/clans/' + tagPath(tag) + '/currentwar', token, signal); }
+  catch (e) { if (e.code !== 'privateWarLog') throw e; privateLog = e; }
+  if (war && war.state && war.state !== 'notInWar') return { ...war, isCwl: false, ourTag: tag };
+  let group = null;
+  try { group = await api('/clans/' + tagPath(tag) + '/currentwar/leaguegroup', token, signal); }
+  catch (e) { if (e.code !== 'notFound') throw e; }
+  if (group && ['preparation', 'inWar'].includes(group.state)) {
+    const rounds = (group.rounds || []).map(r => (r.warTags || []).filter(t => t && t !== '#0'));
+    // Newest round first: stop at the war being fought now (a later round may already be in preparation).
+    const ours = [];
+    search: for (let index = rounds.length - 1; index >= 0; index--) for (const warTag of rounds[index]) {
+      const w = await api('/clanwarleagues/wars/' + tagPath(warTag), token, signal);
+      if (w.clan?.tag !== tag && w.opponent?.tag !== tag) continue;
+      ours.push({ ...w, round: index + 1 });
+      if (w.state !== 'preparation') break search;
+      break;
+    }
+    const live = ours.find(w => w.state === 'inWar') || ours.find(w => w.state === 'preparation');
+    if (live) return { ...live, isCwl: true, ourTag: tag, attacksPerMember: 1, leagueRounds: rounds.length, roundsLeft: rounds.length - live.round };
+  }
+  if (privateLog) throw privateLog;
+  return { state: 'notInWar', isCwl: false, ourTag: tag };
+}
+
+// Compact, model-friendly war state, always from our clan's side.
+function summarizeWar(raw, now = Date.now()) {
+  if (!raw || raw.state === 'notInWar') return { state: 'notInWar' };
+  let clan = raw.clan, opponent = raw.opponent;
+  if (raw.ourTag && opponent?.tag === raw.ourTag) [clan, opponent] = [opponent, clan];
+  const perMember = raw.attacksPerMember || (raw.isCwl ? 1 : 2);
+  const side = c => ({ tag: c?.tag, name: c?.name, stars: c?.stars || 0, destruction: Math.round((c?.destructionPercentage || 0) * 10) / 10, attacksUsed: c?.attacks || 0,
+    members: (c?.members || []).map(m => ({ tag: m.tag, name: m.name, townHall: m.townhallLevel, position: m.mapPosition,
+      attacksLeft: Math.max(0, perMember - (m.attacks || []).length),
+      attacks: (m.attacks || []).map(a => ({ defender: a.defenderTag, stars: a.stars, destruction: a.destructionPercentage })),
+      starsGiven: m.bestOpponentAttack?.stars ?? 0, destructionGiven: m.bestOpponentAttack?.destructionPercentage ?? 0 }))
+      .sort((a, b) => a.position - b.position) });
+  const start = cocTime(raw.startTime), end = cocTime(raw.endTime), prep = cocTime(raw.preparationStartTime);
+  const ours = side(clan), theirs = side(opponent);
+  const hours = t => Number.isFinite(t) ? Math.round((t - now) / 36e5 * 10) / 10 : null;
+  return {
+    state: raw.state, cwl: !!raw.isCwl, round: raw.round || null, roundsLeft: raw.roundsLeft ?? null, teamSize: raw.teamSize, attacksPerMember: perMember,
+    preparationStart: Number.isFinite(prep) ? new Date(prep).toISOString() : null,
+    startTime: Number.isFinite(start) ? new Date(start).toISOString() : null, endTime: Number.isFinite(end) ? new Date(end).toISOString() : null,
+    hoursToStart: hours(start), hoursLeft: hours(end),
+    score: { us: ours.stars, them: theirs.stars, usDestruction: ours.destruction, themDestruction: theirs.destruction },
+    clan: ours, opponent: theirs,
+    openTargets: theirs.members.filter(m => m.starsGiven < 3).map(m => ({ position: m.position, name: m.name, townHall: m.townHall, starsTaken: m.starsGiven, starsAvailable: 3 - m.starsGiven })),
+    attackersLeft: ours.members.filter(m => m.attacksLeft > 0).map(m => ({ position: m.position, name: m.name, townHall: m.townHall, attacksLeft: m.attacksLeft }))
+  };
+}
+
+// War Room memory schedule built from the live war, so the hero rule uses Supercell's real start and end times.
+function warSchedule(summary) {
+  if (!summary?.startTime || !['preparation', 'inWar'].includes(summary.state)) return null;
+  const extra = summary.cwl && summary.roundsLeft ? summary.roundsLeft * 24 * 36e5 : 0;
+  const endTime = new Date(Date.parse(summary.endTime) + extra).toISOString();
+  return { nextWar: summary.startTime, endTime, cwl: summary.cwl, days: Math.max(1, Math.round((Date.parse(endTime) - Date.parse(summary.startTime)) / 864e5)),
+    source: 'coc-api', state: summary.state, opponent: summary.opponent?.name || null, fetched: new Date().toISOString() };
+}
+
+// Code checks the coach's target calls against the live war, like the army validator checks armies.
+function checkAssignments(assignments, summary) {
+  const problems = [], used = new Map();
+  for (const a of Array.isArray(assignments) ? assignments : []) {
+    const attacker = summary.clan?.members.find(m => m.position === Number(a?.attacker));
+    const target = summary.opponent?.members.find(m => m.position === Number(a?.target));
+    if (!attacker) { problems.push('Attacker #' + a?.attacker + ' is not in your war lineup.'); continue; }
+    if (!target) { problems.push('Target #' + a?.target + ' is not in the enemy lineup.'); continue; }
+    const n = (used.get(attacker.position) || 0) + 1; used.set(attacker.position, n);
+    if (n > attacker.attacksLeft) problems.push(attacker.name + ' (#' + attacker.position + ') has ' + attacker.attacksLeft + ' attack(s) left.');
+    if (target.starsGiven >= 3) problems.push('#' + target.position + ' ' + target.name + ' is already three-starred.');
+  }
+  return problems;
+}
+
+module.exports = { summarizeVillage, fetchPlayer, fetchCurrentWar, summarizeWar, warSchedule, checkAssignments, cocTime, normalTag, NAMES };

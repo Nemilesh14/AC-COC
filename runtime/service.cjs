@@ -8,8 +8,18 @@ const coc=require('./coc');
 const keys=new Map();
 const send=packet=>{if(process.connected)process.send(packet);};
 const engine=new Council(process.argv[2],provider=>keys.get(provider),run=>send({event:'update',run}));
-const war=new WarRoom(engine);
+const war=require('./recorder').attachRecorder(new WarRoom(engine),process.env.WAR_ROOM_RECORD);
 process.on('disconnect',()=>process.exit());
+async function syncWar(clanTag,required){
+ const profile=war.memory().profile,tag=clanTag||profile.clanTag||profile.player?.clanTag;
+ if(!tag||!keys.get('coc')){if(required)throw Error(tag?'Add a Clash of Clans API token under Provider API keys → coc first.':'Enter your clan tag in War Room memory, or load your player from the Clash of Clans API.');return null;}
+ const summary=coc.summarizeWar(await coc.fetchCurrentWar(tag,keys.get('coc')));
+ const schedule=coc.warSchedule(summary);
+ if(clanTag)war.remember('profile',{...war.memory().profile,clanTag:'#'+coc.normalTag(clanTag)});
+ // Only replace the saved schedule with live data; never clear a hand-entered war when the clan is between wars.
+ if(schedule)war.remember('war',schedule);
+ return {summary,schedule};
+}
 async function handle({method,args}){
  switch(method){
  case 'key':keys.set(args.provider,args.key);return true;
@@ -36,17 +46,23 @@ async function handle({method,args}){
   }catch(error){db.exec('ROLLBACK');throw error;}
   return;
  }
- case 'warStart':return war.create(args.kind,args.request,args.attachments,args.config);
+ case 'warStart':
+  // Village plans use Supercell's live war times when a token and clan are known. A failed refresh keeps the saved schedule.
+  if(args.kind==='village')await syncWar().catch(()=>null);
+  return war.create(args.kind,args.request,args.attachments,args.config);
+ case 'warSync':return syncWar(args.clanTag,true);
+ case 'warLive':{const p=war.memory().profile;return coc.summarizeWar(await coc.fetchCurrentWar(args.clanTag||p.clanTag||p.player?.clanTag,keys.get('coc')));}
  case 'warPause':return war.pause(args.id);
  case 'warResume':return war.resume(args.id);
  case 'warStop':return war.stop(args.id);
  case 'warOverride':return war.override(args.id,args.text);
+ case 'warAnswer':return war.answer(args.id,args.value);
  case 'warCallout':return war.callout(args.id,args.frame,args.note);
  case 'warOutcome':return war.outcome(args.id,args);
  case 'warMemory':return war.memory();
  case 'warRemember':return war.remember(args.key,args.value);
  case 'warAsset':return war.asset(args.id,args.idx);
- case 'warPlayer':{const p=await coc.fetchPlayer(args.tag,keys.get('coc'));war.remember('profile',{...war.memory().profile,playerTag:p.tag,townHall:p.townHall,player:p,fetched:new Date().toISOString()});return p;}
+ case 'warPlayer':{const p=await coc.fetchPlayer(args.tag,keys.get('coc'));war.remember('profile',{...war.memory().profile,playerTag:p.tag,townHall:p.townHall,...(p.clanTag?{clanTag:p.clanTag}:{}),player:p,fetched:new Date().toISOString()});await syncWar().catch(()=>null);return p;}
  case 'repo':return (await git(args.path,'rev-parse','--show-toplevel')).trim();
  case 'branch':return (await git(args.repo,'symbolic-ref','--short','HEAD').catch(()=>git(args.repo,'rev-parse','--short','HEAD'))).trim();
  case 'review':{

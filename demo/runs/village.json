@@ -1,0 +1,344 @@
+{
+ "version": 1,
+ "scripted": true,
+ "note": "SCRIPTED demo scenario: agent outputs were written by hand to reproduce the judging scenarios, not captured from a live model. The engine, guardrails, objection ledger and scheduler that process them are the real code.",
+ "label": "Village · idle lab, builders free in 3h, war moved up by an override",
+ "recordedAt": 1796385600000,
+ "kind": "village",
+ "request": "My lab is idle and both builders free up in 3 hours. Plan my week; I need my heroes for war.",
+ "attachments": {
+  "images": [],
+  "village": "",
+  "notes": "TH15, 2 builders, Pet House and Blacksmith built.",
+  "player": null
+ },
+ "memory": {
+  "profile": {
+   "townHall": 15
+  },
+  "rules": [
+   {
+    "id": "hero-war",
+    "kind": "noHeroDuringWar",
+    "text": "No hero upgrades that leave a hero down during war or Clan War League.",
+    "enabled": true
+   },
+   {
+    "id": "offense-first",
+    "kind": "offenseFirst",
+    "text": "Prioritise offense upgrades over defenses.",
+    "enabled": false
+   },
+   {
+    "id": "no-idle",
+    "kind": "noIdle",
+    "text": "Keep every free builder and the Laboratory working; nothing sits idle for more than 2 hours.",
+    "enabled": true
+   },
+   {
+    "id": "no-double-book",
+    "kind": "noDoubleBooking",
+    "text": "Never schedule two upgrades on the same builder, lab or pet house at once.",
+    "enabled": true
+   }
+  ],
+  "war": {
+   "nextWar": "2026-12-08T06:00:00.000Z",
+   "days": 2,
+   "cwl": false
+  }
+ },
+ "config": {
+  "seats": {
+   "scout": "google/gemini-2.5-pro",
+   "tactician": "google/gemini-2.5-pro",
+   "critic": "anthropic/claude-sonnet-4-5",
+   "economy": "openai/gpt-5",
+   "reviewer": "anthropic/claude-opus-4-5"
+  },
+  "critics": 1,
+  "reviewer": true,
+  "rounds": 2,
+  "reasoning": "standard",
+  "parallel": 4,
+  "effort": {},
+  "budget": {
+   "maxCalls": 24,
+   "maxTokens": 150000
+  }
+ },
+ "actions": [
+  {
+   "afterCalls": 3,
+   "type": "override",
+   "value": "War search started: war starts in 10 hours. I need my heroes."
+  }
+ ],
+ "calls": [
+  {
+   "role": "scout",
+   "output": {
+    "townHall": 15,
+    "summary": "TH15: Laboratory idle; Builder 1 (Cannon 20) and Builder 2 (Archer Tower 21) finish in 3h.",
+    "builders": {
+     "total": 2,
+     "busy": [
+      {
+       "track": "builder1",
+       "target": "Cannon 20",
+       "remainingHours": 3
+      },
+      {
+       "track": "builder2",
+       "target": "Archer Tower 21",
+       "remainingHours": 3
+      }
+     ]
+    },
+    "lab": {
+     "busy": false,
+     "target": "",
+     "remainingHours": 0
+    },
+    "petHouse": {
+     "exists": true,
+     "busy": false,
+     "target": "",
+     "remainingHours": 0
+    },
+    "heroes": [
+     {
+      "name": "Archer Queen",
+      "level": 90,
+      "upgrading": false,
+      "remainingHours": 0
+     },
+     {
+      "name": "Barbarian King",
+      "level": 85,
+      "upgrading": false,
+      "remainingHours": 0
+     }
+    ],
+    "resources": {
+     "gold": 15200000,
+     "elixir": 13100000,
+     "darkElixir": 410000
+    },
+    "idle": [
+     "lab"
+    ],
+    "uncertainty": "none"
+   }
+  },
+  {
+   "role": "economy",
+   "output": {
+    "summary": "War is 90h away, so both heroes upgrade now and finish before it. Hogs in the idle lab.",
+    "items": [
+     {
+      "id": "q",
+      "worker": "builder",
+      "target": "Archer Queen 91",
+      "category": "hero",
+      "durationHours": 48,
+      "cost": "190k DE",
+      "reason": "Queen Charge carries every war attack"
+     },
+     {
+      "id": "k",
+      "worker": "builder",
+      "target": "Barbarian King 86",
+      "category": "hero",
+      "durationHours": 40,
+      "cost": "180k DE",
+      "reason": "Funnel strength"
+     },
+     {
+      "id": "h",
+      "worker": "lab",
+      "target": "Hog Rider 13",
+      "category": "lab",
+      "durationHours": 100,
+      "cost": "260k DE",
+      "reason": "Lab is idle right now"
+     },
+     {
+      "id": "a",
+      "worker": "builder",
+      "target": "Army Camp 12",
+      "category": "offense",
+      "durationHours": 30,
+      "cost": "12M elixir",
+      "reason": "+5 housing"
+     },
+     {
+      "id": "i",
+      "worker": "builder",
+      "target": "Inferno Tower 10",
+      "category": "defense",
+      "durationHours": 70,
+      "cost": "14M gold",
+      "reason": "War defense"
+     },
+     {
+      "id": "p",
+      "worker": "pet",
+      "target": "Unicorn 8",
+      "category": "other",
+      "durationHours": 60,
+      "cost": "120k DE",
+      "reason": "Queen sustain"
+     },
+     {
+      "id": "e",
+      "worker": "blacksmith",
+      "target": "Eternal Tome 15",
+      "category": "equipment",
+      "durationHours": 0,
+      "cost": "Ores",
+      "reason": "Warden survives Infernos"
+     }
+    ],
+    "magicItems": [
+     {
+      "item": "Book of Heroes",
+      "use": "Archer Queen 91",
+      "reason": "Only if the war moves up"
+     }
+    ],
+    "lootPlan": "Farm dark elixir for the Hog upgrade."
+   }
+  },
+  {
+   "role": "critic",
+   "output": {
+    "approve": true,
+    "issues": [
+     {
+      "severity": "low",
+      "item": "i",
+      "issue": "Inferno could wait behind offense.",
+      "fix": ""
+     }
+    ]
+   }
+  },
+  {
+   "role": "economy",
+   "output": {
+    "summary": "War moved up to 10 hours. Heroes wait until it ends; walls cover the builder gap.",
+    "response": "Heroes now start after the war ends at hour 58. Added 25h of walls so Builder 1 does not idle while the Queen waits.",
+    "items": [
+     {
+      "id": "h",
+      "worker": "lab",
+      "target": "Hog Rider 13",
+      "category": "lab",
+      "durationHours": 100,
+      "cost": "260k DE",
+      "reason": "Lab is idle right now"
+     },
+     {
+      "id": "a",
+      "worker": "builder",
+      "target": "Army Camp 12",
+      "category": "offense",
+      "durationHours": 30,
+      "cost": "12M elixir",
+      "reason": "+5 housing"
+     },
+     {
+      "id": "i",
+      "worker": "builder",
+      "target": "Inferno Tower 10",
+      "category": "defense",
+      "durationHours": 70,
+      "cost": "14M gold",
+      "reason": "War defense"
+     },
+     {
+      "id": "w",
+      "worker": "builder",
+      "target": "Walls x12",
+      "category": "wall",
+      "durationHours": 25,
+      "cost": "12M gold",
+      "reason": "Fills the gap before the Queen"
+     },
+     {
+      "id": "q",
+      "worker": "builder",
+      "target": "Archer Queen 91",
+      "category": "hero",
+      "durationHours": 48,
+      "cost": "190k DE",
+      "reason": "Queen Charge carries every war attack"
+     },
+     {
+      "id": "k",
+      "worker": "builder",
+      "target": "Barbarian King 86",
+      "category": "hero",
+      "durationHours": 40,
+      "cost": "180k DE",
+      "reason": "Funnel strength"
+     },
+     {
+      "id": "p",
+      "worker": "pet",
+      "target": "Unicorn 8",
+      "category": "other",
+      "durationHours": 60,
+      "cost": "120k DE",
+      "reason": "Queen sustain"
+     },
+     {
+      "id": "e",
+      "worker": "blacksmith",
+      "target": "Eternal Tome 15",
+      "category": "equipment",
+      "durationHours": 0,
+      "cost": "Ores",
+      "reason": "Warden survives Infernos"
+     }
+    ],
+    "magicItems": [
+     {
+      "item": "Builder Potion",
+      "use": "After war",
+      "reason": "Gets both heroes back for the next war"
+     }
+    ],
+    "lootPlan": "Save gold for walls; dark elixir for heroes after war."
+   }
+  },
+  {
+   "role": "critic",
+   "output": {
+    "approve": true,
+    "issues": []
+   }
+  },
+  {
+   "role": "reviewer",
+   "output": {
+    "approved": true,
+    "briefing": "Right now: start Hog Rider 13 in the idle lab, Unicorn 8 in the Pet House and Eternal Tome 15 at the Blacksmith. In 3 hours: Army Camp 12 on Builder 1 and Inferno Tower 10 on Builder 2, then walls on Builder 1. Your war now starts in 10 hours, so the Archer Queen and Barbarian King stay up for it and start upgrading once it ends.",
+    "ruleChecks": [
+     {
+      "rule": "No hero upgrading during war",
+      "ok": true,
+      "note": "Both heroes start after hour 58"
+     },
+     {
+      "rule": "No idle builders or lab",
+      "ok": true,
+      "note": "No gap over 2h"
+     }
+    ],
+    "concerns": []
+   }
+  }
+ ]
+}

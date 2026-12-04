@@ -101,6 +101,7 @@
                 <button id="cc-war-stop"><svg><use href="#cc-i-stop"/></svg><span>Stop</span></button>
                 <form id="cc-war-override-form"><input id="cc-war-override" placeholder="Override: tell the agents what to change…" aria-label="Commander override"><button>Send</button></form>
               </div>
+              <form id="cc-war-question" class="cc-war-question" hidden aria-labelledby="cc-war-question-head"><strong id="cc-war-question-head"></strong><p id="cc-war-question-text"></p><div id="cc-war-question-fields"></div><button>Continue</button></form>
               <div class="cc-war-tabs" role="tablist">
                 <button role="tab" data-tab="map" aria-selected="true">Base map</button>
                 <button role="tab" data-tab="timeline">Upgrade timeline</button>
@@ -110,7 +111,8 @@
               <div class="cc-war-panel" data-panel="map">
                 <div class="cc-war-layers" id="cc-war-layers"></div>
                 <div class="cc-war-map" id="cc-war-map"><img id="cc-war-img" alt="Base screenshot"><svg id="cc-war-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="Attack overlay"></svg><p id="cc-war-noimg">No screenshot. The overlay shows positions the Scout described.</p></div>
-                <div class="cc-war-legend"><span class="lg-high">High threat</span><span class="lg-trap">Trap zone</span><span class="lg-funnel">Funnel</span><span class="lg-spell">Spell drop</span><span class="lg-entry">Entry</span></div>
+                <div class="cc-war-legend"><span class="lg-high">High threat</span><span class="lg-trap">Trap zone</span><span class="lg-funnel">Funnel</span><span class="lg-spell">Spell drop</span><span class="lg-entry">Entry</span><span class="lg-objection">Objection</span></div>
+                <div id="cc-war-objections" class="cc-war-objections" aria-label="Objections and resolutions"></div>
               </div>
               <div class="cc-war-panel" data-panel="timeline" hidden><div id="cc-war-timeline"></div></div>
               <div class="cc-war-panel" data-panel="briefing" hidden><div id="cc-war-briefing"></div></div>
@@ -234,10 +236,14 @@
           <h3>War schedule</h3>
           <form id="cc-war-form" class="cc-inline-form"><label>Next war starts <input type="datetime-local" id="cc-war-next"></label>
             <label><input type="checkbox" id="cc-war-cwl"> Clan War League (7 days)</label><button>Save schedule</button></form>
+          <div class="cc-inline-form"><input id="cc-clan-tag" aria-label="Clan tag" placeholder="#CLANTAG"><button type="button" id="cc-war-sync">Sync war from Clash of Clans API</button></div>
+          <p id="cc-war-source" class="cc-hint"></p>
           <h3>Player profile</h3>
           <form id="cc-profile-form" class="cc-profile">
             <div class="cc-inline-form"><input id="cc-player-tag" aria-label="Player tag" placeholder="#PLAYERTAG"><button type="button" id="cc-player-fetch">Fetch from Clash of Clans API</button></div>
             <label>Town Hall <input type="number" id="cc-profile-th" min="1" max="18"></label>
+            <label>Army camp capacity <input type="number" id="cc-profile-army" min="20" max="400" placeholder="from your army screen"></label>
+            <label>Spell capacity <input type="number" id="cc-profile-spells" min="1" max="20"></label>
             <label>Army, hero levels and goals<textarea id="cc-profile-notes" rows="3" placeholder="e.g. Queen 85, Warden 60, goal: max offense for TH16"></textarea></label>
             <p id="cc-player-summary"></p>
             <button class="cc-primary">Save profile</button>

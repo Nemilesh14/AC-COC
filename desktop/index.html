@@ -25,18 +25,30 @@ body { margin:0; background:transparent; color-scheme:dark }
 #usb-question { border-top:1px solid var(--cc-line); padding-top:12px }
 #usb-history { max-height:25vh; overflow:auto; padding:0; list-style:none }
 #usb-history li { padding:8px 0; border-top:1px solid var(--cc-line); overflow-wrap:anywhere }
+#usb-history li ul { margin:4px 0 0; padding-left:18px; color:var(--cc-muted) }
+#usb-war { font-weight:600 }
 </style></head><body><main>{{COUNCIL}}</main>
 <details id="cc-pref-usb" class="cc-pref" name="cc-preferences">
-<summary><span><strong>Live USB coaching</strong><small>Choose a vision model and how often it receives a frame.</small></span><svg aria-hidden="true"><use href="#cc-i-chevron"/></svg></summary>
+<summary><span><strong>Live war coaching</strong><small>Live calls from the Clash of Clans API, or from your phone screen.</small></span><svg aria-hidden="true"><use href="#cc-i-chevron"/></svg></summary>
 <div class="cc-pref-content" id="usb-live">
-<p class="cc-hint">Connect your Android phone and authorize USB debugging. While coaching is active, Studio sends screen captures to your hosted vision model.</p>
+<p class="cc-hint" id="usb-hint">Reads your clan's current war (including Clan War League) from the official Clash of Clans API every minute and calls who should hit which base. Needs a coc token under Provider API keys, registered for this PC's IP address.</p>
 <div class="cc-profile">
-<label>Hosted vision model <input id="usb-model" value="openai/gpt-4o-mini" spellcheck="false"></label>
-<label>Frame interval <select id="usb-seconds"><option value="3">3 seconds</option><option value="5" selected>5 seconds</option><option value="10">10 seconds</option></select></label>
+<label>Live source <select id="usb-source"><option value="api" selected>Clash of Clans API · live war</option><option value="usb">USB phone screen (optional)</option></select></label>
+<label>Coach <select id="usb-model">
+<option value="tactician" selected>Same as War Room Tactician</option>
+<option value="codex-cli/default">Codex CLI · signed-in account</option>
+<option value="claude-cli/default">Claude Code CLI · signed-in account</option>
+<option value="gemini-cli/default">Gemini CLI · signed-in account</option>
+<option value="openai/gpt-4o-mini">OpenAI API · gpt-4o-mini (API key)</option>
+<option value="google/gemini-2.5-flash">Gemini API · gemini-2.5-flash (API key)</option>
+<option value="anthropic/claude-haiku-4-5">Anthropic API · claude-haiku-4-5 (API key)</option>
+</select></label>
+<label id="usb-clan-label">Clan tag <input id="usb-clan" placeholder="#2PP" spellcheck="false" maxlength="16"></label>
+<label>Refresh every <select id="usb-seconds"></select></label>
 </div>
 <footer><button id="usb-stop" disabled>Stop</button><button id="usb-start" class="cc-primary">Start coaching</button></footer>
-<p id="usb-status" class="cc-hint" role="status"></p><ol id="usb-history" aria-label="Recent callouts" aria-live="polite"></ol>
-<form id="usb-question" class="cc-profile"><label>Ask about the current screen <input id="usb-text" maxlength="600" disabled></label><button id="usb-ask" class="cc-primary" disabled>Ask now</button></form>
+<p id="usb-status" class="cc-hint" role="status"></p><p id="usb-war" class="cc-hint" hidden></p><ol id="usb-history" aria-label="Recent callouts" aria-live="polite"></ol>
+<form id="usb-question" class="cc-profile"><label>Ask the coach <input id="usb-text" maxlength="600" disabled></label><button id="usb-ask" class="cc-primary" disabled>Ask now</button></form>
 </div></details>
 <script src="../ui/review.js"></script><script src="../ui/home.js"></script><script src="../ui/warroom.js"></script><script src="window.js"></script>
 </body></html>

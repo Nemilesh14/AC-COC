@@ -17,7 +17,7 @@ function createController(host,context){
  const calls=new Map(),config=()=>context.globalState.get('council.settings',defaults);
  const warConfig=()=>{const c=context.globalState.get('warroom.settings',{});return {...warDefaults,...c,seats:{...warDefaults.seats,...c.seats},budget:{...warDefaults.budget,...c.budget}};};
  const accountsDir=path.join(context.globalStorageUri.fsPath,'accounts');
- const accounts=()=>{const saved=context.globalState.get('warroom.accounts',[]);const pc=Object.keys(agents.CLIS).filter(cli=>!saved.some(a=>a.id==='pc-'+cli)).map(cli=>({id:'pc-'+cli,cli,label:'This PC login',dir:null,maxInstances:2}));return [...pc,...saved];};
+ const accounts=()=>agents.allAccounts(context.globalState.get('warroom.accounts',[]));
  const saveAccounts=list=>context.globalState.update('warroom.accounts',list);
  const catalog=async()=>{let ollama=[];try{const r=await fetch('http://127.0.0.1:11434/api/tags',{signal:AbortSignal.timeout(3000)});ollama=(await r.json()).models.map(m=>m.name).sort();}catch{}return {clis:agents.status(accounts()),ollama};};
  const testAccess=()=>context.workspaceState.get('council.testAccess')==='unrestricted'?'unrestricted':'sandbox';
@@ -124,8 +124,10 @@ function createController(host,context){
   if(m.action==='warMemory'){post({type:'warMemory',memory:await call('warMemory')});return;}
   if(m.action==='warRemember'){post({type:'warMemory',memory:await call('warRemember',m.value)});return;}
   if(m.action==='warPlayer'){const player=await call('warPlayer',{tag:m.value});post({type:'warMemory',memory:await call('warMemory')});post({type:'councilInfo',text:'Loaded '+player.name+' (TH'+player.townHall+').'});return;}
+  if(m.action==='warSync'){const r=await call('warSync',{clanTag:m.value||undefined});post({type:'warMemory',memory:await call('warMemory')});const w=r.summary;post({type:'councilInfo',text:w.state==='notInWar'?'Your clan is not in a war right now. The saved schedule is unchanged.':(w.cwl?'Clan War League':'War')+' vs '+w.opponent.name+': '+(w.state==='preparation'?'starts in '+w.hoursToStart+' h':w.hoursLeft+' h left')+'. Hero upgrades will stay out of it.'});return;}
   if(m.action==='warAsset'){const a=await call('warAsset',{id:m.value.id,idx:m.value.idx});post({type:'warAsset',id:m.value.id,idx:m.value.idx,asset:a});return;}
   if(['warPause','warResume','warStop','warOverride'].includes(m.action)&&selected){await call(m.action,{id:selected,text:m.value});}
+  if(m.action==='warAnswer'&&selected){await call('warAnswer',{id:selected,value:m.value});post({type:'warMemory',memory:await call('warMemory')});}
   if(m.action==='warOutcome'&&selected){post({type:'warMemory',memory:await call('warOutcome',{id:selected,...m.value})});}
   if(m.action==='warCallout'&&selected){post({type:'councilInfo',text:'Asking the Tactician for a callout…'});const c=await call('warCallout',{id:selected,frame:m.value?.frame,note:m.value?.note});post({type:'councilInfo',text:'Callout: '+c.call});}
   if(m.action==='start'&&(scope===':battle:'||scope===':village:')){

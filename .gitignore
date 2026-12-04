@@ -9,3 +9,4 @@ data/
 worktrees/
 node_modules/
 
+demo/out/

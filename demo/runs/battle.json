@@ -1,0 +1,654 @@
+{
+ "version": 1,
+ "scripted": true,
+ "note": "SCRIPTED demo scenario: agent outputs were written by hand to reproduce the judging scenarios, not captured from a live model. The engine, guardrails, objection ledger and scheduler that process them are the real code.",
+ "label": "Battle · TH15 war base, attacker sized by their own camps",
+ "recordedAt": 1796385600000,
+ "kind": "battle",
+ "request": "War base #3 is a TH15 ring base. Plan a 3-star Queen Charge hybrid for me.",
+ "attachments": {
+  "images": [],
+  "village": "",
+  "notes": "",
+  "player": null
+ },
+ "memory": {
+  "profile": {},
+  "rules": [
+   {
+    "id": "hero-war",
+    "kind": "noHeroDuringWar",
+    "text": "No hero upgrades that leave a hero down during war or Clan War League.",
+    "enabled": true
+   },
+   {
+    "id": "offense-first",
+    "kind": "offenseFirst",
+    "text": "Prioritise offense upgrades over defenses.",
+    "enabled": false
+   },
+   {
+    "id": "no-idle",
+    "kind": "noIdle",
+    "text": "Keep every free builder and the Laboratory working; nothing sits idle for more than 2 hours.",
+    "enabled": true
+   },
+   {
+    "id": "no-double-book",
+    "kind": "noDoubleBooking",
+    "text": "Never schedule two upgrades on the same builder, lab or pet house at once.",
+    "enabled": true
+   }
+  ],
+  "war": {}
+ },
+ "config": {
+  "seats": {
+   "scout": "google/gemini-2.5-pro",
+   "tactician": "google/gemini-2.5-pro",
+   "critic": "anthropic/claude-sonnet-4-5",
+   "economy": "openai/gpt-5",
+   "reviewer": "anthropic/claude-opus-4-5"
+  },
+  "critics": 1,
+  "reviewer": true,
+  "rounds": 3,
+  "reasoning": "standard",
+  "parallel": 4,
+  "effort": {},
+  "budget": {
+   "maxCalls": 24,
+   "maxTokens": 150000
+  }
+ },
+ "actions": [
+  {
+   "afterCalls": 0,
+   "type": "answer",
+   "value": {
+    "townHall": 14,
+    "armyCapacity": 300,
+    "spellCapacity": 11
+   }
+  }
+ ],
+ "calls": [
+  {
+   "role": "scout",
+   "output": {
+    "townHall": 15,
+    "summary": "TH15 ring base. Scattershot and Inferno overlap the top-left; walls are thinnest at the bottom-right.",
+    "defenses": [
+     {
+      "type": "Scattershot",
+      "x": 22,
+      "y": 28,
+      "level": 4,
+      "threat": "high"
+     },
+     {
+      "type": "Inferno Tower",
+      "x": 30,
+      "y": 24,
+      "level": 9,
+      "threat": "high"
+     },
+     {
+      "type": "Inferno Tower",
+      "x": 62,
+      "y": 58,
+      "level": 9,
+      "threat": "high"
+     },
+     {
+      "type": "Eagle Artillery",
+      "x": 50,
+      "y": 40,
+      "level": 6,
+      "threat": "high"
+     },
+     {
+      "type": "Monolith",
+      "x": 46,
+      "y": 56,
+      "level": 2,
+      "threat": "high"
+     },
+     {
+      "type": "Scattershot",
+      "x": 70,
+      "y": 38,
+      "level": 4,
+      "threat": "high"
+     },
+     {
+      "type": "Air Defense",
+      "x": 36,
+      "y": 62,
+      "level": 12,
+      "threat": "medium"
+     },
+     {
+      "type": "Air Defense",
+      "x": 64,
+      "y": 28,
+      "level": 12,
+      "threat": "medium"
+     },
+     {
+      "type": "X-Bow",
+      "x": 40,
+      "y": 30,
+      "level": 10,
+      "threat": "medium"
+     },
+     {
+      "type": "X-Bow",
+      "x": 58,
+      "y": 72,
+      "level": 10,
+      "threat": "medium"
+     },
+     {
+      "type": "Town Hall",
+      "x": 50,
+      "y": 50,
+      "level": 15,
+      "threat": "medium"
+     },
+     {
+      "type": "Bomb Tower",
+      "x": 72,
+      "y": 66,
+      "level": 10,
+      "threat": "low"
+     }
+    ],
+    "clanCastle": {
+     "x": 28,
+     "y": 34,
+     "radius": 12
+    },
+    "compartments": "Core ring around the Town Hall, four corner compartments.",
+    "weaknesses": [
+     "Bottom-right walls are level 14",
+     "Right Air Defense is outside the core"
+    ],
+    "uncertainty": "Hidden Teslas not visible."
+   }
+  },
+  {
+   "role": "tactician",
+   "output": {
+    "strategy": "Queen Charge hybrid from the top-left: Queen + Healers take the Scattershot compartment, Hogs and Miners sweep the core.",
+    "army": [
+     {
+      "unit": "Hog Rider",
+      "count": 24
+     },
+     {
+      "unit": "Miner",
+      "count": 20
+     },
+     {
+      "unit": "Healer",
+      "count": 5
+     },
+     {
+      "unit": "Log Launcher",
+      "count": 1
+     }
+    ],
+    "heroes": [
+     {
+      "hero": "Archer Queen",
+      "ability": "At 50% HP in the first Scattershot"
+     },
+     {
+      "hero": "Barbarian King",
+      "ability": "Clear the funnel edge"
+     },
+     {
+      "hero": "Grand Warden",
+      "ability": "Eternal Tome as the Infernos lock on"
+     },
+     {
+      "hero": "Royal Champion",
+      "ability": "Seeking Shield on the far Air Defenses"
+     }
+    ],
+    "spells": [
+     {
+      "spell": "Healing",
+      "count": 4,
+      "x": 30,
+      "y": 36,
+      "timing": "on the hog pack at the Scattershot"
+     },
+     {
+      "spell": "Rage",
+      "count": 2,
+      "x": 24,
+      "y": 32,
+      "timing": "on the Queen"
+     }
+    ],
+    "entry": {
+     "x": 16,
+     "y": 24,
+     "direction": "top-left"
+    },
+    "funnel": [
+     {
+      "x": 12,
+      "y": 40,
+      "note": "kill the left Archer Tower"
+     },
+     {
+      "x": 34,
+      "y": 12,
+      "note": "King clears the top edge"
+     }
+    ],
+    "steps": [
+     {
+      "time": "0:00",
+      "call": "Wall Breakers into the first compartment"
+     },
+     {
+      "time": "0:05",
+      "call": "Queen + 5 Healers along the funnel"
+     },
+     {
+      "time": "0:35",
+      "call": "Rage on the Queen at the Scattershot"
+     },
+     {
+      "time": "1:05",
+      "call": "Hogs and Miners behind the Queen"
+     },
+     {
+      "time": "1:40",
+      "call": "Freeze the Inferno when the hogs arrive"
+     },
+     {
+      "time": "2:10",
+      "call": "Warden ability on the Town Hall push"
+     }
+    ],
+    "expectedStars": 3,
+    "risks": [
+     "Air Defense placement uncertain at the bottom"
+    ]
+   }
+  },
+  {
+   "role": "critic",
+   "output": {
+    "approve": false,
+    "issues": [
+     {
+      "severity": "high",
+      "area": "entry",
+      "issue": "Top-left entry walks the Queen into the Scattershot + Inferno overlap, and the Clan Castle at 28,34 pulls onto the Healers.",
+      "fix": "Enter from the bottom-right where the walls are thinnest and the Clan Castle is out of range.",
+      "x": 22,
+      "y": 28
+     },
+     {
+      "severity": "medium",
+      "area": "spells",
+      "issue": "Spells overflow: 4 Heal + 2 Rage is 12 space.",
+      "fix": "Drop a Heal."
+     }
+    ],
+    "trapZones": [
+     {
+      "x": 20,
+      "y": 40,
+      "r": 5,
+      "note": "likely Giant Bomb pair"
+     },
+     {
+      "x": 34,
+      "y": 18,
+      "r": 4,
+      "note": "Seeking Air Mine"
+     }
+    ]
+   }
+  },
+  {
+   "role": "tactician",
+   "output": {
+    "strategy": "Queen Charge hybrid from the top-left: Queen + Healers take the Scattershot compartment, Hogs and Miners sweep the core.",
+    "army": [
+     {
+      "unit": "Hog Rider",
+      "count": 22
+     },
+     {
+      "unit": "Miner",
+      "count": 20
+     },
+     {
+      "unit": "Healer",
+      "count": 5
+     },
+     {
+      "unit": "Log Launcher",
+      "count": 1
+     }
+    ],
+    "heroes": [
+     {
+      "hero": "Archer Queen",
+      "ability": "At 50% HP in the first Scattershot"
+     },
+     {
+      "hero": "Barbarian King",
+      "ability": "Clear the funnel edge"
+     },
+     {
+      "hero": "Grand Warden",
+      "ability": "Eternal Tome as the Infernos lock on"
+     },
+     {
+      "hero": "Royal Champion",
+      "ability": "Seeking Shield on the far Air Defenses"
+     }
+    ],
+    "spells": [
+     {
+      "spell": "Healing",
+      "count": 3,
+      "x": 30,
+      "y": 36,
+      "timing": "on the hog pack at the Scattershot"
+     },
+     {
+      "spell": "Rage",
+      "count": 2,
+      "x": 24,
+      "y": 32,
+      "timing": "on the Queen"
+     },
+     {
+      "spell": "Freeze",
+      "count": 1,
+      "x": 50,
+      "y": 48,
+      "timing": "Inferno"
+     }
+    ],
+    "entry": {
+     "x": 16,
+     "y": 24,
+     "direction": "top-left"
+    },
+    "funnel": [
+     {
+      "x": 12,
+      "y": 40,
+      "note": "kill the left Archer Tower"
+     },
+     {
+      "x": 34,
+      "y": 12,
+      "note": "King clears the top edge"
+     }
+    ],
+    "steps": [
+     {
+      "time": "0:00",
+      "call": "Wall Breakers into the first compartment"
+     },
+     {
+      "time": "0:05",
+      "call": "Queen + 5 Healers along the funnel"
+     },
+     {
+      "time": "0:35",
+      "call": "Rage on the Queen at the Scattershot"
+     },
+     {
+      "time": "1:05",
+      "call": "Hogs and Miners behind the Queen"
+     },
+     {
+      "time": "1:40",
+      "call": "Freeze the Inferno when the hogs arrive"
+     },
+     {
+      "time": "2:10",
+      "call": "Warden ability on the Town Hall push"
+     }
+    ],
+    "expectedStars": 3,
+    "risks": [
+     "Air Defense placement uncertain at the bottom"
+    ],
+    "response": "Army trimmed to 300/300 and spells to 10/11 plus one Freeze. Kept the top-left entry: Healers will out-heal the Scattershot.",
+    "resolutions": [
+     {
+      "objection": "O1",
+      "action": "fixed",
+      "change": "More healing on the Queen walk"
+     }
+    ]
+   }
+  },
+  {
+   "role": "critic",
+   "output": {
+    "approve": false,
+    "issues": [
+     {
+      "severity": "medium",
+      "area": "heroes",
+      "issue": "Warden ability timing is late for the Inferno lock.",
+      "fix": "Trigger as the Queen enters the core."
+     }
+    ],
+    "trapZones": [],
+    "followUp": []
+   }
+  },
+  {
+   "role": "tactician",
+   "output": {
+    "strategy": "Queen Charge hybrid from the bottom-right: Queen + Healers take the thin wall corner, Hogs and Miners sweep through the core away from the Scattershot overlap.",
+    "army": [
+     {
+      "unit": "Hog Rider",
+      "count": 22
+     },
+     {
+      "unit": "Miner",
+      "count": 20
+     },
+     {
+      "unit": "Healer",
+      "count": 5
+     },
+     {
+      "unit": "Log Launcher",
+      "count": 1
+     }
+    ],
+    "heroes": [
+     {
+      "hero": "Archer Queen",
+      "ability": "At 50% HP in the first Scattershot"
+     },
+     {
+      "hero": "Barbarian King",
+      "ability": "Clear the funnel edge"
+     },
+     {
+      "hero": "Grand Warden",
+      "ability": "Eternal Tome as the Infernos lock on"
+     },
+     {
+      "hero": "Royal Champion",
+      "ability": "Seeking Shield on the far Air Defenses"
+     }
+    ],
+    "spells": [
+     {
+      "spell": "Healing",
+      "count": 3,
+      "x": 68,
+      "y": 66,
+      "timing": "on the hog pack past the bomb tower"
+     },
+     {
+      "spell": "Rage",
+      "count": 2,
+      "x": 74,
+      "y": 70,
+      "timing": "on the Queen"
+     },
+     {
+      "spell": "Freeze",
+      "count": 1,
+      "x": 50,
+      "y": 48,
+      "timing": "Inferno"
+     }
+    ],
+    "entry": {
+     "x": 82,
+     "y": 76,
+     "direction": "bottom-right"
+    },
+    "funnel": [
+     {
+      "x": 66,
+      "y": 88,
+      "note": "kill the bottom Archer Tower"
+     },
+     {
+      "x": 90,
+      "y": 60,
+      "note": "King clears the right edge"
+     }
+    ],
+    "steps": [
+     {
+      "time": "0:00",
+      "call": "Wall Breakers into the first compartment"
+     },
+     {
+      "time": "0:05",
+      "call": "Queen + 5 Healers along the funnel"
+     },
+     {
+      "time": "0:35",
+      "call": "Rage on the Queen at the Scattershot"
+     },
+     {
+      "time": "1:05",
+      "call": "Hogs and Miners behind the Queen"
+     },
+     {
+      "time": "1:40",
+      "call": "Freeze the Inferno when the hogs arrive"
+     },
+     {
+      "time": "2:10",
+      "call": "Warden ability on the Town Hall push"
+     }
+    ],
+    "expectedStars": 3,
+    "risks": [
+     "Air Defense placement uncertain at the bottom"
+    ],
+    "response": "Accepted O1: moved the entry to the bottom-right corner, away from the Scattershot + Inferno overlap and the Clan Castle pull.",
+    "resolutions": [
+     {
+      "objection": "O1",
+      "action": "fixed",
+      "change": "Entry moved from top-left to bottom-right; funnel and spell drops moved with it"
+     }
+    ]
+   }
+  },
+  {
+   "role": "critic",
+   "output": {
+    "approve": true,
+    "issues": [
+     {
+      "severity": "low",
+      "area": "timing",
+      "issue": "Freeze could go 2 seconds earlier.",
+      "fix": ""
+     }
+    ],
+    "trapZones": [
+     {
+      "x": 76,
+      "y": 82,
+      "r": 4,
+      "note": "Spring Traps near the corner"
+     }
+    ],
+    "followUp": [
+     {
+      "objection": "O1",
+      "resolved": true,
+      "note": "Bottom-right avoids the overlap and the Clan Castle."
+     }
+    ]
+   }
+  },
+  {
+   "role": "reviewer",
+   "output": {
+    "approved": true,
+    "briefing": "Attack from the bottom-right. Wall Breakers first, then Queen with 5 Healers along the bottom edge; Rage her at the Scattershot. Send Hogs and Miners once the corner falls, Freeze the inner Inferno and use the Warden ability at the core. Your army is 300/300 with 10 of 11 spell spaces plus Freeze. The Critic's entry objection (O1) was fixed: the plan no longer walks into the Scattershot and Inferno overlap.",
+    "ruleChecks": [
+     {
+      "rule": "Army fits your own camps (TH14, 300)",
+      "ok": true,
+      "note": "300/300"
+     },
+     {
+      "rule": "Every high objection resolved",
+      "ok": true,
+      "note": "O1 fixed and confirmed by the Critic"
+     }
+    ],
+    "callouts": [
+     {
+      "time": "0:00",
+      "call": "Wall Breakers into the first compartment"
+     },
+     {
+      "time": "0:05",
+      "call": "Queen + 5 Healers along the funnel"
+     },
+     {
+      "time": "0:35",
+      "call": "Rage on the Queen at the Scattershot"
+     },
+     {
+      "time": "1:05",
+      "call": "Hogs and Miners behind the Queen"
+     },
+     {
+      "time": "1:40",
+      "call": "Freeze the Inferno when the hogs arrive"
+     },
+     {
+      "time": "2:10",
+      "call": "Warden ability on the Town Hall push"
+     }
+    ],
+    "concerns": [],
+    "objectionRulings": []
+   }
+  }
+ ]
+}

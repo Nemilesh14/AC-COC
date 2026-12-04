@@ -1,6 +1,6 @@
 # AC Council
 
-**Hackathon build (PS-AI-03):** Studio opens into the Clash of Clans **AI War Room**. The [War Room guide](../WAR-ROOM.md) covers the agents, modes, guardrails and Live USB setup.
+**Hackathon build (PS-AI-03):** Studio opens into the Clash of Clans **AI War Room**. The [War Room guide](../WAR-ROOM.md) covers the agents, modes, guardrails and live war coaching setup.
 
 AC Council Studio opens a dedicated Council desktop window on Windows. AC IDE embeds the same task and review UI in Workspace Home. Both use the local Council service. The [handoff](../HANDOFF.md) records implementation and verification details.
 

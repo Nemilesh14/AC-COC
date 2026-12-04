@@ -45,6 +45,16 @@ Checks run: `node --test test/warroom.test.js` (engine with a scripted model: bo
 
 Run `node --test test/warroom.test.js test/usb-live.test.js` with Node.js 24. The USB tests inject captures and model responses to exercise callouts, on-demand questions, error handling and stopping a session. End-to-end hosted advice on a live phone remains unverified.
 
+## Judging fixes (2026-12-04, uncommitted review branch)
+
+- **Army capacity.** `runtime/gamedata.js` checks housing and spells exactly against the attacker's limits (`resolveLimits`: profile `armyCapacity`/`spellCapacity`, else the Town Hall maximum). `WarRoom.attackerLimits` never uses the scout's enemy Town Hall. With no capacity known, `battle()` emits a `question` event and pauses. `WarRoom.answer` (`warAnswer` in the service and controller) saves the answer to the profile and continues.
+- **Objection ledger.** The `Ledger` class in `runtime/warroom.js` tracks every high-severity critique with the plan it was raised on. Fixes are verified by a plan diff in the objection's area. Dismissals need evidence plus acceptance by the raising Critic (`followUp`) or the Chief Reviewer (`objectionRulings`). An open objection overrules approval and blocks the run. The ledger is emitted as `objections` events and on the blueprint.
+- **Village.** `checkSchedule` scans every gap, and the `accounted` rule catches dropped upgrades. `packSchedule` adds Pet House and Blacksmith lanes, a `why` per item, and a `deferred` list with reasons. `parseWarOverride` turns overrides such as "war starts in 6 hours" into a run-level war window, which `followWar` applies by re-packing. `scheduleMoves` lists what moved and why.
+- **Clash of Clans API.** `runtime/coc.js` adds `fetchCurrentWar` (regular war, then today's CWL war), `summarizeWar`, `warSchedule` and `checkAssignments`. Service methods: `warSync` and `warLive`; `warStart` refreshes the war schedule for Village runs.
+- **Live coaching.** `runtime/usb-live.cjs` takes `source: 'api' | 'usb'`, and accepts CLI seats or `tactician`, resolved in `desktop/main.cjs` with `agents.seatAccount`. CLI coaches skip the API-key check, which previously made a signed-in Codex fail with "Save your openai API key".
+- **Replay.** `runtime/recorder.js` records runs when `WAR_ROOM_RECORD` is set. `node demo/replay.js` replays `demo/runs/*.json` (scripted) through the engine and writes `demo/out/war-room-replay.html` using the real UI files. `node demo/record.js` regenerates `docs/media/war-room-replay.gif`.
+- **Checks run** (Linux container, Node 22.23): `node --test test/warroom.test.js test/usb-live.test.js test/coc-api.test.js` passes 30/30. `node demo/replay.js` completes both runs. The replay page was rendered in headless Chromium with no console errors. **Not run:** Studio on Windows, a real Codex/Claude/Gemini CLI turn through the live coach, the real Clash of Clans API (it needs an IP-registered token; responses are mocked from the documented shapes), and a live scout on a fresh base screenshot.
+
 ## Keeping this current
 
 After a feature lands, update the relevant section with its entry point, storage or IPC changes, and the checks actually run. Record unfinished work here with the affected file and a reproducible next step.

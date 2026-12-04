@@ -287,3 +287,29 @@
   .cc-pref-content { padding-left:0; }
   #council .cc-pref-header h2 { font-size:26px; }
 }
+
+/* Capacity question, objections and schedule moves */
+#council .cc-war-question { display: grid; gap: 8px; margin: 10px 12px; padding: 12px 14px; border: 1px solid var(--war-amber); border-radius: 10px; background: rgb(245 184 61 / 8%); }
+#council .cc-war-question p { margin: 0; color: var(--cc-muted); font-size: 12.5px; }
+#cc-war-question-fields { display: flex; flex-wrap: wrap; gap: 10px; }
+#cc-war-question-fields label { display: grid; gap: 4px; font-size: 12px; }
+#council #cc-war-question-fields input { width: 9em; padding: 5px 8px; border: 1px solid var(--cc-line); border-radius: 7px; background: var(--cc-bg); }
+#council .cc-war-question button { justify-self: start; padding: 5px 14px; background: var(--war-amber); color: #1a1406; font-weight: 600; border-radius: 8px; }
+.cc-war-objection { fill: none; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.cc-war-objection.is-open { stroke: var(--war-red); stroke-dasharray: 3 2; }
+.cc-war-objection.is-fixed { stroke: var(--war-green); }
+.cc-war-objection.is-dismissed { stroke: var(--war-blue); }
+.cc-war-objection.is-disputed { stroke: var(--war-amber); stroke-dasharray: 3 2; }
+.cc-war-entry-old { stroke: var(--cc-muted); stroke-width: 3; stroke-dasharray: 3 3; opacity: .7; }
+.lg-objection::before { background: transparent !important; border: 1.5px solid var(--war-green); }
+.cc-war-objections h4, #cc-war-timeline h4 { margin: 14px 0 6px; font-size: 12.5px; }
+.cc-objection { border-left: 3px solid var(--war-red); padding: 4px 10px; margin: 6px 0; font-size: 12.5px; }
+.cc-objection.is-fixed { border-color: var(--war-green); } .cc-objection.is-dismissed { border-color: var(--war-blue); } .cc-objection.is-disputed { border-color: var(--war-amber); }
+.cc-objection p { margin: 2px 0; }
+.cc-objection-head { display: flex; gap: 8px; align-items: baseline; }
+.cc-objection-head span { color: var(--cc-muted); }
+.cc-objection-status { margin-left: auto; text-transform: uppercase; font-size: 10.5px; letter-spacing: .04em; }
+.cc-objection-res { color: var(--cc-muted); }
+.cc-tl-notes { margin: 0; padding-left: 18px; font-size: 12.5px; }
+.cc-tl-moves li { margin: 3px 0; }
+.cc-tl-moves small { display: block; color: var(--cc-muted); }

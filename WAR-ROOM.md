@@ -28,28 +28,38 @@ Any seat can also run on a **CLI agent**: Claude Code, Codex or Gemini CLI. Run 
 ## Modes
 
 - **Battle** (sword icon). Attach one or more enemy base screenshots and describe the target. Flow: Scout → Tactician → Critics ⇄ Tactician revisions → Chief Reviewer → **attack blueprint**.
-  - The **Base map** tab draws defenses by threat level, Clan Castle range, trap zones, the entry arrow, the funnel path and numbered spell drops over the screenshot. Each layer can be toggled.
+  - **Army capacity is the attacker's own.** The army is checked exactly (one housing space over is rejected) against your camp and spell capacity from your profile, or the maximum for your Town Hall. The enemy base's Town Hall is never used, so a TH12 attacking a TH15 is sized for TH12 camps. If your Town Hall and capacity are unknown, the run pauses before any model call and asks for them, then remembers the answer.
+  - **Every serious objection is tracked to the end.** Each high-severity critique becomes an objection (O1, O2…) with the plan it was raised on. The Tactician must answer each one: *fixed*, which code verifies by checking that the relevant part of the plan (entry, funnel, spells, army, heroes, timing) actually changed, or *dismissed* with evidence, which the raising Critic or the Chief Reviewer must accept. A later revision that undoes a fix reopens the objection. Code overrules a Chief Reviewer approval while any objection is open, and the run is blocked rather than publishing the plan.
+  - The **Base map** tab draws defenses by threat level, Clan Castle range, trap zones, the entry arrow, the funnel path and numbered spell drops over the screenshot. Objections sit on the map with their status, a fixed entry objection shows the old entry as a dashed arrow, and the list under the map pairs each objection with its resolution. Each layer can be toggled.
   - After the plan, upload a **raid frame** to get a live callout pinned on the map.
   - **Record the result** (stars, %, notes) so the next plan learns from it.
 - **Village** (castle icon). Attach the in-game data export (*Settings → More Settings → Data Export*), screenshots or plain-text notes. Flow: Scout reads the village state → Economy proposes a 14-day schedule → automatic rule checks → Critics ⇄ revisions → Chief Reviewer → **upgrade timeline**.
-  - **The agents decide what to upgrade and in what order; code decides when and on which builder.** The scheduler in `runtime/warroom.js` (`packSchedule`) skips upgrades that are already in progress, starts work as soon as a builder or the lab frees up, and holds hero upgrades until after the war unless other work would otherwise sit idle. LLMs reason about priorities and code enforces the constraints, so even 4B local models produce valid timelines.
-  - The timeline shows builder, lab and pet lanes, busy time and shaded war windows. Any item that broke a rule is outlined in red.
+  - **The agents decide what to upgrade and in what order; code decides when and on which builder.** The scheduler in `runtime/warroom.js` (`packSchedule`) starts work as soon as a builder, the lab, the Pet House or the Blacksmith frees up and holds hero upgrades until after the war unless other work would otherwise sit idle. Every proposed upgrade comes back either placed, with a plain reason for its start time, or under **Not scheduled** with the reason (already upgrading, or no Pet House until Town Hall 14). A code check fails the plan if anything disappears.
+  - **No idle gaps.** The idle check scans every gap on each builder and lab timeline, not just the first job, so an 11-hour hole between two jobs is a violation.
+  - **War-time overrides move the plan.** A commander override such as *"war starts in 6 hours"* or *"CWL begins in 2 days"* moves this run's war window. Code re-places the same upgrades immediately, and **What moved and why** lists each upgrade that changed builder or start time, with the reason (for example *Held until clan war ends at hour 58 so the hero is ready for war*).
+  - When a coc token and clan tag are set, each Village run first reads the clan's current war from the Clash of Clans API, so the hero rule uses Supercell's real start and end times.
+  - The timeline shows builder, lab, Pet House and Blacksmith lanes, busy time and shaded war windows. Any item that broke a rule is outlined in red.
 
-## Live USB coaching
+## Live war coaching
 
-The [USB replay](docs/media/clash-usb-replay.gif) shows six frames captured from a Motorola Edge 60 Pro over 25 seconds. The original frames measured 2712 × 1220. The replay demonstrates capture. The coaching session described below also requires a responding vision model.
+Open **Live war** in the War Room. Choose a source and a coach, then select **Start coaching**.
 
-1. Install Android SDK Platform-Tools and put its `platform-tools` directory on `PATH`. Studio can also find `platform-tools\adb.exe` beside its executable or under an Android SDK configured through `ANDROID_HOME` or `ANDROID_SDK_ROOT`.
-2. Connect one unlocked Android phone with a USB data cable. Enable **Developer options → USB debugging**, accept the phone’s authorization prompt and open Clash of Clans.
-3. In Studio, save your provider key under **Provider API keys**. Open **Live USB**, enter a vision-capable OpenAI, Google or Anthropic model in `provider/model` format, choose 3, 5 or 10 seconds and select **Start coaching**. Studio resizes each frame to a maximum dimension of 1440 pixels and sends a JPEG to that provider. Slow replies can extend the interval.
-4. Enter a question and select **Ask now** for advice on a fresh frame. Select **Stop** or close the settings dialog to end capture.
+**Coach.** Pick **Same as War Room Tactician**, a CLI agent (Codex, Claude Code or Gemini CLI) or a hosted API model. CLI coaches use the account signed in under **War Room team → Accounts** and need no API key. If the account isn't signed in, Studio says which one. Hosted models need their key under **Provider API keys**.
 
-To check capture locally with ADB on `PATH`, run the following from the repository root in PowerShell with Node.js 24. The first command should list one USB phone with status `device`. The second saves a PNG in the current folder without contacting a provider.
+**Source: Clash of Clans API (default).** Studio reads your clan's current war from the official API every 30, 60 or 120 seconds. That includes Clan War League: when the clan has no regular war, Studio finds today's league war. The coach gets the score, time left, each member's attacks left and the best stars already taken on each enemy base. It answers with a call and target assignments by map position. Code removes any assignment for a member with no attacks left or for a base that is already three-starred, and the dialog shows what was removed and why. When no new attack has landed since the last check, no model is called.
+
+1. Create a token at developer.clashofclans.com for your PC's current public IP address and save it under **Provider API keys → coc**.
+2. Enter your clan tag in War Room memory, or fetch your player there (the clan tag is filled in from the player).
+3. The clan's war log must be public for the API to return the current war.
+
+**Source: USB phone screen (optional).** For in-raid calls from the live screen. Install Android SDK Platform-Tools and put `platform-tools` on `PATH`. Studio also finds `platform-tools\adb.exe` beside its executable or under `ANDROID_HOME` or `ANDROID_SDK_ROOT`. Connect one unlocked Android phone with USB debugging enabled and open Clash of Clans. Frames are sent every 3, 5 or 10 seconds, resized to 1440 pixels. The [USB capture replay](docs/media/clash-usb-replay.gif) shows six frames from a Motorola Edge 60 Pro. To check capture alone with ADB on `PATH`:
 
 ```powershell
 adb devices -l
 node -e "const {screenshot}=require('./runtime/usb-live.cjs'); screenshot().then(png=>require('node:fs').writeFileSync('usb-frame.png',png)).catch(e=>{console.error(e.message);process.exitCode=1})"
 ```
+
+Enter a question and select **Ask now** for an immediate answer. Select **Stop** or close the settings dialog to end coaching.
 
 ## Memory, rules and cost limits (brain icon)
 
@@ -60,9 +70,9 @@ node -e "const {screenshot}=require('./runtime/usb-live.cjs'); screenshot().then
   - offense before defense (optional)
 
   A violation sends the plan back for revision, and the run is blocked if it can't be fixed.
-- **Army validation.** Real troop and spell names, housing and spell capacity per Town Hall, heroes listed once and only when unlocked. This catches made-up units such as "Flame spell" or "40 Grand Wardens".
-- **War schedule.** Set the next war start, or mark it as Clan War League (7 days).
-- **Player profile.** Town Hall, hero levels and goals, typed in or fetched with the official Clash of Clans API. The API token is stored under *Provider API keys → coc* and must be registered for your current IP address at developer.clashofclans.com.
+- **Army validation.** Real troop and spell names, exact housing and spell capacity for the attacker, heroes listed once and only when unlocked. This catches made-up units such as "Flame spell" or "40 Grand Wardens".
+- **War schedule.** Select **Sync war from Clash of Clans API** to load the current war or league war with its exact start and end, or set the next war start by hand.
+- **Player profile.** Town Hall, army camp and spell capacity, hero levels and goals, typed in or fetched with the official Clash of Clans API. The API token is stored under *Provider API keys → coc* and must be registered for your current IP address at developer.clashofclans.com.
 - **Past attacks.** Every blueprint is saved. Recorded outcomes are fed back to the Tactician, and failed strategies (fewer than 2★) are flagged so they aren't repeated.
 - **Budget.** Maximum model calls and tokens per run, shown live on the *Guardrails & budget* tab. The run stops cleanly when the limit is reached.
 
@@ -79,8 +89,10 @@ runtime/home.cjs     Controller: war actions → service IPC
 runtime/service.cjs  Background process hosting the engines
 runtime/warroom.js   War Room engine: roles, debate rounds, consensus, guardrails, pause/override, budget
 runtime/gamedata.js  Troop/spell/hero rules for army validation
-runtime/coc.js       Clash of Clans API and village export summariser
-runtime/usb-live.cjs Android USB screenshot capture and hosted vision coaching
+runtime/coc.js       Clash of Clans API (player, current war, Clan War League) and village export summariser
+runtime/usb-live.cjs Live coaching from the Clash of Clans API or USB screen, with CLI or hosted coaches
+runtime/recorder.js  Records runs (WAR_ROOM_RECORD) and replays them without a model
+demo/replay.js       One-command replay of recorded runs in the terminal and the real War Room UI
 runtime/providers.js Model adapters (images + token usage for Ollama, OpenAI, Anthropic, Gemini)
 ```
 
@@ -91,5 +103,11 @@ Runs, events, screenshots and memory live in one local SQLite file (`council.sql
 [Install the source into a local Studio shell](docs/STUDIO.md#install-locally). For the default planning team, start Ollama and pull the models listed in the agent table. Run the automated tests from the repository root with Node.js 24. They use scripted model responses and simulated captures and can run offline.
 
 ```powershell
-node --test test/warroom.test.js test/usb-live.test.js
+node --test test/warroom.test.js test/usb-live.test.js test/coc-api.test.js
 ```
+
+## Replay recorded runs
+
+`node demo/replay.js` replays the recordings in `demo/runs` through the current engine, guardrails, objection ledger and scheduler. It prints every decision and writes `demo/out/war-room-replay.html`, which plays the runs in the real War Room UI. It needs Node.js 22.5 or later and no phone, model or API key. The two bundled runs are **scripted**: their agent outputs were written by hand to reproduce the judging scenarios.
+
+To record real runs, start Studio with `WAR_ROOM_RECORD` set to a folder. Each run is saved there as JSON when it ends, including its overrides and answers. Replay it with `node demo/replay.js <file>`. `node demo/record.js` turns the replay page into `docs/media/war-room-replay.gif` (it needs Playwright and ffmpeg).
