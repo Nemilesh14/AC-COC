@@ -380,3 +380,19 @@ test('war override parser',()=>{
   assert.equal(parseWarOverride('CWL begins in 2 days',now).cwl,true);
   assert.equal(parseWarOverride('Use dragons instead',now),null);
 });
+
+test('village with Clash of Clans API account data: agents see it, code rejects maxed upgrades', async () => {
+  const h = (name, level, maxLevel) => ({name, level, maxLevel});
+  const player = {name: 'Me', tag: '#2PP', townHall: 15, heroes: [h('Archer Queen', 90, 105)], troops: [h('Hog Rider', 12, 13)], spells: [h('Lightning Spell', 11, 11)], equipment: []};
+  const bad = {summary: 's', items: [{id: 'l', worker: 'lab', target: 'Lightning Spell 12', category: 'lab', durationHours: 50}, {id: 'b', worker: 'builder', target: 'Cannon', category: 'defense', durationHours: 400}]};
+  const good = {summary: 's', response: 'Hogs instead', items: [{id: 'h', worker: 'lab', target: 'Hog Rider 13', category: 'lab', durationHours: 400}, bad.items[1]]};
+  const {council, war, calls} = setup(instr => instr.includes('Read the village') ? {townHall: 15, summary: 'x', builders: {total: 1, busy: []}, lab: {busy: false}}
+    : instr.includes('Propose a prioritised') ? bad : instr.includes('Revise') || instr.includes('Automated checks') ? good
+    : instr.includes('Critique') ? {approve: true, issues: []} : instr.includes('Verify') ? {approved: true, briefing: 'ok'} : {});
+  const run = await finish(council, war.create('village', 'plan', {player}, {}));
+  assert.equal(run.state, 'complete', JSON.stringify(run.events.at(-1)));
+  assert.equal(run.events.find(e => e.kind === 'account').data.lab[0].name, 'Hog Rider');
+  assert.ok(calls.find(c => c.instr.includes('Propose a prioritised')).input.account.maxed.includes('Lightning Spell'));
+  assert.match(run.events.find(e => e.kind === 'guardrail').data.violations.map(v => v.text).join(' '), /Lightning Spell is already at its maximum level/);
+  assert.ok(run.events.find(e => e.kind === 'schedule').data.items.some(i => i.target === 'Hog Rider 13'));
+});

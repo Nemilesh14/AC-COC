@@ -38,28 +38,35 @@ Any seat can also run on a **CLI agent**: Claude Code, Codex or Gemini CLI. Run 
   - **No idle gaps.** The idle check scans every gap on each builder and lab timeline, not just the first job, so an 11-hour hole between two jobs is a violation.
   - **War-time overrides move the plan.** A commander override such as *"war starts in 6 hours"* or *"CWL begins in 2 days"* moves this run's war window. Code re-places the same upgrades immediately, and **What moved and why** lists each upgrade that changed builder or start time, with the reason (for example *Held until clan war ends at hour 58 so the hero is ready for war*).
   - When a coc token and clan tag are set, each Village run first reads the clan's current war from the Clash of Clans API, so the hero rule uses Supercell's real start and end times.
+  - **Your account from the Clash of Clans API.** When your player is loaded in the War journal, each Village run fetches fresh levels for every hero, lab troop and spell, pet and equipment, each with its maximum. The agents plan from those levels. Code rejects any upgrade for an item the API reports as already at maximum, or above it. The timeline shows the levels as bars: heroes, the lab items furthest from max, then pets and equipment. The API has no buildings, builder timers or resources, so builders still come from the data export, screenshots or your notes.
   - The timeline shows builder, lab, Pet House and Blacksmith lanes, busy time and shaded war windows. Any item that broke a rule is outlined in red.
 
 ## Live war coaching
 
-Open **Live war** in the War Room. Choose a source and a coach, then select **Start coaching**.
+**Live war** is its own mode in the sidebar, next to Battle and Village. Pick a source, a coach and your clan, then select **Start**. Coaching keeps running if you switch to another mode; a green dot on **Live war** shows it is on.
 
-**Coach.** Pick **Same as War Room Tactician**, a CLI agent (Codex, Claude Code or Gemini CLI) or a hosted API model. CLI coaches use the account signed in under **War Room team → Accounts** and need no API key. If the account isn't signed in, Studio says which one. Hosted models need their key under **Provider API keys**.
+The board shows:
+- **Score:** stars and destruction for both clans, battle-day time left, and win math computed by code. That covers whether you are ahead or behind, the stars you need to lead, attacks left on each side, the stars still open and your best case.
+- **War map:** both lineups side by side by map position. Enemy bases are outlined by stars taken (open, 1–2★, 3★). Your members show attacks left as dots. Bases and members in the coach's current plan are highlighted with **→ #n** and **← #n** tags.
+- **Coach call:** one instruction and one reason, then a plan table: attacker → target, Town Hall match-up (+1 TH, mirror, −1 TH), stars to aim for and a short reason. Code removes any row for a member with no attacks left or a base already three-starred and lists what it removed.
+- **Ask the coach** for an immediate answer, and **Earlier calls** for the history.
 
-**Source: Clash of Clans API (default).** Studio reads your clan's current war from the official API every 30, 60 or 120 seconds. That includes Clan War League: when the clan has no regular war, Studio finds today's league war. The coach gets the score, time left, each member's attacks left and the best stars already taken on each enemy base. It answers with a call and target assignments by map position. Code removes any assignment for a member with no attacks left or for a base that is already three-starred, and the dialog shows what was removed and why. When no new attack has landed since the last check, no model is called.
+**Coach.** Pick **War Room Tactician** (same model and account as the Tactician seat), a CLI agent (Codex, Claude Code or Gemini CLI) or a hosted API model. CLI coaches use the account signed in under **War Room team → Accounts** and need no API key. If the account isn't signed in, Studio says which one. Hosted models need their key under **Provider API keys**.
+
+**Source: Clash of Clans API (default).** Studio reads your clan's current war from the official API every 30, 60 or 120 seconds. That includes Clan War League: when the clan has no regular war, Studio finds today's league war. When no new attack has landed since the last check, the board refreshes and no model is called.
 
 1. Create a token at developer.clashofclans.com for your PC's current public IP address and save it under **Provider API keys → coc**.
 2. Enter your clan tag in War Room memory, or fetch your player there (the clan tag is filled in from the player).
 3. The clan's war log must be public for the API to return the current war.
 
-**Source: USB phone screen (optional).** For in-raid calls from the live screen. Install Android SDK Platform-Tools and put `platform-tools` on `PATH`. Studio also finds `platform-tools\adb.exe` beside its executable or under `ANDROID_HOME` or `ANDROID_SDK_ROOT`. Connect one unlocked Android phone with USB debugging enabled and open Clash of Clans. Frames are sent every 3, 5 or 10 seconds, resized to 1440 pixels. The [USB capture replay](docs/media/clash-usb-replay.gif) shows six frames from a Motorola Edge 60 Pro. To check capture alone with ADB on `PATH`:
+**Source: USB phone screen (optional).** For in-raid calls from the live screen; the board shows the latest frame next to the call. Install Android SDK Platform-Tools and put `platform-tools` on `PATH`. Studio also finds `platform-tools\adb.exe` beside its executable or under `ANDROID_HOME` or `ANDROID_SDK_ROOT`. Connect one unlocked Android phone with USB debugging enabled and open Clash of Clans. Frames are sent every 3, 5 or 10 seconds, resized to 1440 pixels. The [USB capture replay](docs/media/clash-usb-replay.gif) shows six frames from a Motorola Edge 60 Pro. To check capture alone with ADB on `PATH`:
 
 ```powershell
 adb devices -l
 node -e "const {screenshot}=require('./runtime/usb-live.cjs'); screenshot().then(png=>require('node:fs').writeFileSync('usb-frame.png',png)).catch(e=>{console.error(e.message);process.exitCode=1})"
 ```
 
-Enter a question and select **Ask now** for an immediate answer. Select **Stop** or close the settings dialog to end coaching.
+Enter a question and select **Ask now** for an immediate answer. Select **Stop** to end coaching.
 
 ## Memory, rules and cost limits (brain icon)
 

@@ -173,7 +173,7 @@ if exe.name == 'AC Council Studio.exe':
     # Studio starts its own Electron window. AC IDE keeps the extension entry point.
     desktop = app/'ac-council'/'desktop'
     desktop.mkdir(parents=True, exist_ok=True)
-    for file in ('main.cjs','preload.cjs','window.js'):
+    for file in ('main.cjs','preload.cjs','window.js','live.js','live.css'):
         outputs[desktop/file] = read(src/'desktop'/file)
     markup = read(src/'ui/home.html').replace('{{COUNCIL_REVIEW}}', read(src/'ui/review.html'))
     markup = markup.replace('{{COUNCIL_LANDSCAPE}}', read(src/'ui/stronghold.svg'))

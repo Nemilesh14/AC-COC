@@ -2,7 +2,7 @@
  "version": 1,
  "scripted": true,
  "note": "SCRIPTED demo scenario: agent outputs were written by hand to reproduce the judging scenarios, not captured from a live model. The engine, guardrails, objection ledger and scheduler that process them are the real code.",
- "label": "Village · idle lab, builders free in 3h, war moved up by an override",
+ "label": "Village \u00b7 idle lab, builders free in 3h, war moved up by an override",
  "recordedAt": 1796385600000,
  "kind": "village",
  "request": "My lab is idle and both builders free up in 3 hours. Plan my week; I need my heroes for war.",
@@ -10,7 +10,185 @@
   "images": [],
   "village": "",
   "notes": "TH15, 2 builders, Pet House and Blacksmith built.",
-  "player": null
+  "player": {
+   "name": "Iron Lotus",
+   "tag": "#2PP",
+   "townHall": 15,
+   "clanTag": "#8QU2",
+   "heroes": [
+    {
+     "name": "Barbarian King",
+     "level": 85,
+     "maxLevel": 100
+    },
+    {
+     "name": "Archer Queen",
+     "level": 90,
+     "maxLevel": 105
+    },
+    {
+     "name": "Minion Prince",
+     "level": 60,
+     "maxLevel": 90
+    },
+    {
+     "name": "Grand Warden",
+     "level": 60,
+     "maxLevel": 80
+    },
+    {
+     "name": "Royal Champion",
+     "level": 35,
+     "maxLevel": 55
+    }
+   ],
+   "troops": [
+    {
+     "name": "Hog Rider",
+     "level": 12,
+     "maxLevel": 13
+    },
+    {
+     "name": "Miner",
+     "level": 9,
+     "maxLevel": 10
+    },
+    {
+     "name": "Healer",
+     "level": 8,
+     "maxLevel": 9
+    },
+    {
+     "name": "Balloon",
+     "level": 10,
+     "maxLevel": 11
+    },
+    {
+     "name": "Dragon",
+     "level": 10,
+     "maxLevel": 11
+    },
+    {
+     "name": "Electro Dragon",
+     "level": 6,
+     "maxLevel": 7
+    },
+    {
+     "name": "Yeti",
+     "level": 5,
+     "maxLevel": 6
+    },
+    {
+     "name": "Root Rider",
+     "level": 2,
+     "maxLevel": 3
+    },
+    {
+     "name": "Wall Breaker",
+     "level": 11,
+     "maxLevel": 12
+    },
+    {
+     "name": "Log Launcher",
+     "level": 4,
+     "maxLevel": 5
+    },
+    {
+     "name": "Barbarian",
+     "level": 11,
+     "maxLevel": 12
+    },
+    {
+     "name": "Archer",
+     "level": 11,
+     "maxLevel": 12
+    },
+    {
+     "name": "Unicorn",
+     "level": 7,
+     "maxLevel": 10
+    },
+    {
+     "name": "L.A.S.S.I",
+     "level": 10,
+     "maxLevel": 15
+    },
+    {
+     "name": "Electro Owl",
+     "level": 10,
+     "maxLevel": 10
+    }
+   ],
+   "spells": [
+    {
+     "name": "Lightning Spell",
+     "level": 11,
+     "maxLevel": 11
+    },
+    {
+     "name": "Healing Spell",
+     "level": 10,
+     "maxLevel": 11
+    },
+    {
+     "name": "Rage Spell",
+     "level": 6,
+     "maxLevel": 6
+    },
+    {
+     "name": "Freeze Spell",
+     "level": 7,
+     "maxLevel": 7
+    },
+    {
+     "name": "Earthquake Spell",
+     "level": 5,
+     "maxLevel": 5
+    },
+    {
+     "name": "Invisibility Spell",
+     "level": 4,
+     "maxLevel": 4
+    },
+    {
+     "name": "Recall Spell",
+     "level": 4,
+     "maxLevel": 5
+    }
+   ],
+   "equipment": [
+    {
+     "name": "Eternal Tome",
+     "level": 14,
+     "maxLevel": 18
+    },
+    {
+     "name": "Giant Gauntlet",
+     "level": 17,
+     "maxLevel": 27
+    },
+    {
+     "name": "Rage Vial",
+     "level": 18,
+     "maxLevel": 18
+    },
+    {
+     "name": "Spiky Ball",
+     "level": 12,
+     "maxLevel": 27
+    },
+    {
+     "name": "Frozen Arrow",
+     "level": 15,
+     "maxLevel": 27
+    },
+    {
+     "name": "Fireball",
+     "level": 9,
+     "maxLevel": 27
+    }
+   ]
+  }
  },
  "memory": {
   "profile": {
@@ -171,6 +349,15 @@
       "durationHours": 30,
       "cost": "12M elixir",
       "reason": "+5 housing"
+     },
+     {
+      "id": "l",
+      "worker": "lab",
+      "target": "Lightning Spell 12",
+      "category": "lab",
+      "durationHours": 120,
+      "cost": "10M elixir",
+      "reason": "Zap the Air Defenses"
      },
      {
       "id": "i",

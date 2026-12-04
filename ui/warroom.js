@@ -184,7 +184,7 @@
     const box = get('war-timeline'); box.replaceChildren();
     const sched = last(['schedule']) || last(['revision', 'proposal'], e => e.data.agent === 'economy')?.value;
     const guard = last(['guardrail']) || {};
-    if (!sched?.items?.length) { box.append(el('p', run.config?.kind === 'battle' ? 'Upgrade timelines come from Village runs. Switch to War Room · Village.' : 'Waiting for the Economy agent…', 'cc-empty')); return; }
+    if (!sched?.items?.length) { box.append(el('p', run.config?.kind === 'battle' ? 'Upgrade timelines come from Village runs. Switch to War Room · Village.' : 'Waiting for the Economy agent…', 'cc-empty')); renderAccount(box); return; }
     const windows = sched.windows || guard.windows || [];
     const busy = sched.busy || [];
     const bad = new Set((sched.violations || guard.violations || []).map(v => v.item));
@@ -228,6 +228,33 @@
     for (const [c, t] of [['hero','Hero'],['offense','Offense'],['lab','Lab'],['defense','Defense'],['resource','Resource'],['wall','Walls']]) legend.append(el('span', t, 'cat-' + c));
     if (windows.length) legend.append(el('span', 'War window', 'cc-tl-war-key'));
     box.append(legend);
+    renderAccount(box);
+  }
+
+  // Hero, lab, pet and equipment levels from the Clash of Clans API (Village runs).
+  function renderAccount(box) {
+    if (run.config?.kind !== 'village') return;
+    const a = last(['account']);
+    const wrap = el('section', null, 'cc-lvl');
+    if (!a) {
+      wrap.append(el('h4', 'Your account'), el('p', 'Fetch your player in the War journal (Clash of Clans API) and Village plans will use your real hero, lab, pet and equipment levels.', 'cc-hint'));
+      box.append(wrap); return;
+    }
+    const head = el('div', null, 'cc-lvl-title');
+    head.append(el('h4', 'Your account · ' + a.name + ' · TH' + a.townHall), el('span', 'From the Clash of Clans API', 'cc-hint'));
+    const meter = x => {
+      const row = el('div', null, 'cc-lvl-row' + (x.left ? '' : ' max'));
+      const bar = el('div', null, 'cc-lvl-bar'); const fill = el('span'); fill.style.width = x.pct + '%'; bar.append(fill);
+      row.append(el('span', x.name, 'cc-lvl-name'), bar, el('span', x.level + '/' + x.maxLevel, 'cc-lvl-num'));
+      return row;
+    };
+    const col = (title, items, note) => { const c = el('div', null, 'cc-lvl-col'); c.append(el('h5', title)); if (note) c.append(el('p', note, 'cc-hint')); items.forEach(x => c.append(meter(x))); if (!items.length) c.append(el('p', 'Nothing to show.', 'cc-hint')); return c; };
+    const grid = el('div', null, 'cc-lvl-grid');
+    grid.append(col('Heroes', a.heroes),
+      col('Laboratory', a.lab.slice(0, 8), a.lab.length + ' troops and spells below max · ' + a.labMaxed + ' maxed'),
+      col('Pets & equipment', [...a.pets, ...a.equipment.slice(0, 6)]));
+    wrap.append(head, grid, el('p', 'Maximums are the API\'s maximum level for each item. The API has no buildings, builder timers or resources, so builders come from your data export or notes.', 'cc-hint'));
+    box.append(wrap);
   }
 
   function laneName(track) { return String(track).replace(/^builder(\d+)$/, 'Builder $1').replace(/^lab$/, 'Laboratory').replace(/^pet$/, 'Pet House').replace(/^blacksmith$/, 'Blacksmith'); }

@@ -313,3 +313,17 @@
 .cc-tl-notes { margin: 0; padding-left: 18px; font-size: 12.5px; }
 .cc-tl-moves li { margin: 3px 0; }
 .cc-tl-moves small { display: block; color: var(--cc-muted); }
+
+/* Account levels from the Clash of Clans API (Village) */
+#council .cc-lvl { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--cc-line); }
+#council .cc-lvl-title { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+#council .cc-lvl-title h4 { margin: 0; }
+#council .cc-lvl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin: 10px 0; }
+#council .cc-lvl-col h5 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--cc-muted); }
+#council .cc-lvl-col .cc-hint { margin: 0 0 6px; }
+#council .cc-lvl-row { display: grid; grid-template-columns: minmax(90px, 1.2fr) 1fr auto; align-items: center; gap: 8px; font-size: 12px; margin: 4px 0; }
+#council .cc-lvl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#council .cc-lvl-bar { height: 7px; border-radius: 99px; background: var(--cc-bg); overflow: hidden; }
+#council .cc-lvl-bar span { display: block; height: 100%; background: var(--war-amber); border-radius: inherit; }
+#council .cc-lvl-row.max .cc-lvl-bar span { background: var(--war-green); }
+#council .cc-lvl-num { font-variant-numeric: tabular-nums; color: var(--cc-muted); }

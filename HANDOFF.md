@@ -55,6 +55,12 @@ Run `node --test test/warroom.test.js test/usb-live.test.js` with Node.js 24. Th
 - **Replay.** `runtime/recorder.js` records runs when `WAR_ROOM_RECORD` is set. `node demo/replay.js` replays `demo/runs/*.json` (scripted) through the engine and writes `demo/out/war-room-replay.html` using the real UI files. `node demo/record.js` regenerates `docs/media/war-room-replay.gif`.
 - **Checks run** (Linux container, Node 22.23): `node --test test/warroom.test.js test/usb-live.test.js test/coc-api.test.js` passes 30/30. `node demo/replay.js` completes both runs. The replay page was rendered in headless Chromium with no console errors. **Not run:** Studio on Windows, a real Codex/Claude/Gemini CLI turn through the live coach, the real Clash of Clans API (it needs an IP-registered token; responses are mocked from the documented shapes), and a live scout on a fresh base screenshot.
 
+## Live war mode and Village account data (2026-12-04)
+
+- **Live war mode:** `desktop/live.js` and `desktop/live.css` (installed by `integrate.py`) add a **Live war** rail entry and a full-page board that replaces the old settings popup. `runtime/usb-live.cjs` posts `board` (both lineups plus `warMath`) and `plan` rows (`enrichPlan`: Town Hall match-up, stars open, rows removed by `checkAssignments`). The coach now returns `{urgency, headline, why, plan}`.
+- **Village account:** `service.cjs` `warStart` fetches the player from the API when `profile.playerTag` and a coc token are set. `accountProfile` sends heroes, lab, pets, equipment and the maxed list to the agents, `maxedViolations` adds the `maxed` rule, and an `account` event drives the level bars in `ui/warroom.js` (`renderAccount`).
+- **Checks run:** 33/33 offline tests. The live board was rendered from the real `desktop/index.html` with a mocked 15v15 war and coach, and the Village account panel through the replay, both in headless Chromium with no console errors. Not run: Studio on Windows, a real API token or a real CLI coach.
+
 ## Keeping this current
 
 After a feature lands, update the relevant section with its entry point, storage or IPC changes, and the checks actually run. Record unfinished work here with the affected file and a reproducible next step.

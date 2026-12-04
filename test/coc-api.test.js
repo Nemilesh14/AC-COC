@@ -66,3 +66,35 @@ test('player lookup returns the clan tag for war sync', async t => {
   const p = await coc.fetchPlayer('#2pp', 'T');
   assert.equal(p.clanTag, '#8QU2');assert.equal(p.townHall, 15);assert.equal(p.heroes[0].name, 'Archer Queen');
 });
+
+test('win math and plan rows for the live board', () => {
+  const t = d => stamp(Date.now() + d * 36e5);
+  const m = (tag, th, pos, attacks, best) => ({tag, name: 'N' + pos, townhallLevel: th, mapPosition: pos, attacks: Array.from({length: attacks}, () => ({defenderTag: '#X', stars: 2, destructionPercentage: 60})), bestOpponentAttack: best == null ? undefined : {stars: best, destructionPercentage: 70}});
+  const s = coc.summarizeWar({state: 'inWar', teamSize: 3, attacksPerMember: 2, startTime: t(-1), endTime: t(20), ourTag: '#8QU2',
+    clan: {tag: '#8QU2', name: 'Us', stars: 4, destructionPercentage: 50, attacks: 3, members: [m('#A', 9, 1, 2, 3), m('#B', 8, 2, 1, 1), m('#C', 7, 3, 0, 0)]},
+    opponent: {tag: '#9YY0', name: 'Them', stars: 7, destructionPercentage: 70, attacks: 4, members: [m('#D', 9, 1, 2, 3), m('#E', 7, 2, 2, 1), m('#F', 7, 3, 0, 0)]}});
+  const math = coc.warMath(s);
+  assert.equal(math.ourOpenStars, 5); assert.equal(math.openBases, 2);
+  assert.equal(math.ourAttacksLeft, 3); assert.equal(math.ourBest, 9);
+  assert.equal(math.verdict, 'Behind by 3'); assert.equal(math.needed, 4);
+  const {rows, removed} = coc.enrichPlan([{attacker: 2, target: 2, goal: '3 stars', why: 'TH8 on TH7'}, {attacker: 3, target: 3}, {attacker: 3, target: 2}, {attacker: 3, target: 2}, {attacker: 1, target: 3}, {attacker: 2, target: 1}], s);
+  assert.deepEqual(rows.map(r => [r.attacker, r.target, r.matchup]), [[2, 2, '+1 TH'], [3, 3, 'mirror'], [3, 2, 'mirror']]);
+  assert.equal(rows[0].starsOpen, 2);
+  assert.equal(removed.length, 3, removed.join(' | '));
+  assert.match(removed.join(' '), /has 2 attack\(s\) left|has 0 attack/);
+});
+
+test('account levels from the player API, and the maxed-upgrade rule', () => {
+  const h = (name, level, maxLevel) => ({name, level, maxLevel});
+  const a = coc.accountProfile({name: 'Me', tag: '#2PP', townHall: 15, heroes: [h('Archer Queen', 90, 105), h('Barbarian King', 85, 100)],
+    troops: [h('Hog Rider', 12, 13), h('Unicorn', 7, 10), h('Super Barbarian', 1, 1), h('Miner', 10, 10)], spells: [h('Lightning Spell', 11, 11), h('Rage Spell', 5, 6)],
+    equipment: [h('Eternal Tome', 14, 18)]});
+  assert.deepEqual(a.heroes.map(x => x.name), ['Barbarian King', 'Archer Queen']);
+  assert.deepEqual(a.pets.map(x => x.name), ['Unicorn']);
+  assert.deepEqual(a.lab.map(x => x.name).sort(), ['Hog Rider', 'Rage Spell']);
+  assert.equal(a.labMaxed, 2);
+  const v = coc.maxedViolations([{id: 'l', target: 'Lightning Spell 12'}, {id: 'm', target: 'Miner'}, {id: 'h', target: 'Hog Rider 13'}, {id: 'q', target: 'Archer Queen 106'}, {id: 'w', target: 'Walls x10'}], a);
+  assert.deepEqual(v.map(x => x.item), ['l', 'm', 'q']);
+  assert.match(v[2].text, /above the maximum level 105/);
+  assert.equal(coc.accountProfile(null), null);
+});

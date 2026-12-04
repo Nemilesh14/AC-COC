@@ -48,7 +48,16 @@ async function handle({method,args}){
  }
  case 'warStart':
   // Village plans use Supercell's live war times when a token and clan are known. A failed refresh keeps the saved schedule.
-  if(args.kind==='village')await syncWar().catch(()=>null);
+  if(args.kind==='village'){
+   await syncWar().catch(()=>null);
+   // Fresh hero, lab, pet and equipment levels from the Clash of Clans API when the player is known.
+   const profile=war.memory().profile;
+   if(!args.attachments?.player&&profile.playerTag&&keys.get('coc')){
+    const p=await coc.fetchPlayer(profile.playerTag,keys.get('coc')).catch(()=>null);
+    if(p){war.remember('profile',{...profile,townHall:p.townHall,player:p,fetched:new Date().toISOString()});args.attachments={...(args.attachments||{}),player:p};}
+    else if(profile.player)args.attachments={...(args.attachments||{}),player:profile.player};
+   }else if(!args.attachments?.player&&profile.player)args.attachments={...(args.attachments||{}),player:profile.player};
+  }
   return war.create(args.kind,args.request,args.attachments,args.config);
  case 'warSync':return syncWar(args.clanTag,true);
  case 'warLive':{const p=war.memory().profile;return coc.summarizeWar(await coc.fetchCurrentWar(args.clanTag||p.clanTag||p.player?.clanTag,keys.get('coc')));}

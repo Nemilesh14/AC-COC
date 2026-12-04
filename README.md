@@ -36,9 +36,11 @@ Each agent can run on a different model: local (Ollama: Qwen3, Qwen3-VL, Gemma),
 ## Two modes, one engine
 
 - **Battle.** Attach an enemy base screenshot. Scout → Tactician → Critics ⇄ revisions → Chief Reviewer → **attack blueprint**. The blueprint is drawn on the map with toggleable layers: defenses by threat, Clan Castle range, trap zones, entry arrow, funnel path, numbered spell drops, and each objection with its resolution.
-- **Village.** Paste the in-game data export or describe your builders. Scout → Economy → automatic rule checks → Critics ⇄ revisions → Chief Reviewer → **upgrade timeline**. The timeline shows builder, lab, Pet House and Blacksmith lanes with the war window shaded, anything not scheduled with the reason, and what moved and why.
+- **Village.** Paste the in-game data export or describe your builders. With your player loaded from the Clash of Clans API, hero, lab, pet and equipment levels come in automatically. Scout → Economy → automatic rule checks → Critics ⇄ revisions → Chief Reviewer → **upgrade timeline**. The timeline shows builder, lab, Pet House and Blacksmith lanes with the war window shaded, anything not scheduled with the reason, and what moved and why.
 
-**Live war coaching** reads your clan's current war, including Clan War League, from the **official Clash of Clans API**. It calls who should hit which base, and code checks each assignment against attacks left and stars already taken. The coach can be a signed-in CLI agent (Codex, Claude Code, Gemini CLI) with no API key, or a hosted model. Phone screen capture over USB remains available as an optional source for in-raid calls. [Setup](WAR-ROOM.md#live-war-coaching)
+- **Live war.** A third mode, with a full-page board fed by the **official Clash of Clans API** (including Clan War League). It shows the score and win math, both lineups as a war map, and the coach's call as one instruction plus a plan table: attacker → target, Town Hall match-up and stars to aim for. Code checks every assignment against attacks left and stars already taken. The coach can be a signed-in CLI agent (Codex, Claude Code, Gemini CLI) with no API key, or a hosted model. Phone screen capture over USB remains an optional source for in-raid calls. [Setup](WAR-ROOM.md#live-war-coaching)
+
+The Clash of Clans API also feeds **Village**: your real hero, lab, pet and equipment levels go to the agents and appear as bars on the timeline, and code rejects upgrades for anything already maxed.
 
 ## Teamwork and guardrails
 
@@ -96,6 +98,7 @@ To rebuild the Windows shell from an AC IDE portable archive, see the [Studio bu
 | `demo/replay.js` | One-command replay of recorded runs in the terminal and the real War Room UI |
 | `runtime/providers.js` | Model adapters for Ollama, OpenAI, Anthropic and Gemini (vision and token metering) |
 | `runtime/usb-live.cjs` | Live coaching loop: Clash of Clans API war state or ADB screen capture, with CLI or hosted coaches |
+| `desktop/live.{js,css}` | Live war mode: score, win math, war map and the coach's plan table |
 | `ui/warroom.*` | War board: map overlay, timeline, briefing, guardrails, team and memory dialogs |
 | `WAR-ROOM.md` | Full feature guide |
 

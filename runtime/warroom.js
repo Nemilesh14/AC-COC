@@ -2,7 +2,7 @@
 // Clash of Clans AI War Room: specialised agents scout, plan, critique and verify battle and village decisions.
 const {randomUUID}=require('node:crypto');
 const {ask,splitSeat,nativeReasoning}=require('./providers');
-const {summarizeVillage}=require('./coc');
+const {summarizeVillage,accountProfile,maxedViolations}=require('./coc');
 const {validateArmy,fitArmy,resolveLimits,troops:troopHousing}=require('./gamedata');
 
 const defaults={
@@ -554,9 +554,12 @@ class WarRoom{
     const memory=this.memory(),critics=['critic','critic2','critic3','critic4'].slice(0,cfg.critics);
     let war=warWindows(memory.war);
     const village=summarizeVillage(input.village);
+    // The Clash of Clans API gives every hero, troop, spell, pet and equipment level, but no buildings, builders or timers.
+    const account=accountProfile(input.player);
+    if(account)this.emit(id,ctl,'account',{agent:'system',source:'Clash of Clans API',...account});
     const ask1=(role,instr,data,images=[])=>this.call(id,cfg,ctl,role,instr,data,{images,memory});
     const state=await ask1('scout','Read the village state. Return {townHall:number|null, summary:string, builders:{total:number, busy:[{track:"builder1".."builderN", target:string, remainingHours:number}]}, lab:{busy:boolean,target:string,remainingHours:number}, petHouse:{exists:boolean,busy:boolean,target:string,remainingHours:number}, heroes:[{name:string,level:number,upgrading:boolean,remainingHours:number}], resources:{gold:number|null,elixir:number|null,darkElixir:number|null}, idle:[string], uncertainty:string}. Use the export summary, player API data, screenshots and notes. Do not invent levels.',
-      {request:input.request,village,player:input.player,notes:input.notes},input.images);
+      {request:input.request,village,account,notes:input.notes},input.images);
     this.emit(id,ctl,'scout',{agent:'scout',round:1,headline:text(state.summary)||'Village read.',value:state});
     const busy=[...list(state.builders?.busy).map(b=>({track:text(b.track),target:text(b.target),remainingHours:num(b.remainingHours,0,24*60,0)})),
       ...(state.lab?.busy?[{track:'lab',target:text(state.lab.target),remainingHours:num(state.lab.remainingHours,0,24*60,0)}]:[]),
@@ -566,12 +569,12 @@ class WarRoom{
     // Pet House and Blacksmith get their own lanes when the village has them (or when the Town Hall is unknown).
     const has=w=>w==='pet'&&state.petHouse?.exists===true||!townHall||townHall>=unlocks[w].th;
     const tracks=[...Array.from({length:builderCount},(_,i)=>'builder'+(i+1)),'lab',...['pet','blacksmith'].filter(has)];
-    const context={request:input.request,villageState:state,tracks,village,player:input.player,notes:input.notes,warSchedule:war,nowIso:new Date().toISOString(),busyTracks:busy};
+    const context={request:input.request,villageState:state,tracks,village,account,notes:input.notes,warSchedule:war,nowIso:new Date().toISOString(),busyTracks:busy};
     const pack=proposal=>packSchedule(proposal,tracks,busy,war,memory.rules,{townHall});
     let proposal,schedule,violations;
     const plan=(raw,agent,round,headline,extra={})=>{
       const before=schedule;
-      proposal=normalizeSchedule(raw);schedule=pack(proposal);violations=checkSchedule(schedule,memory.rules,war,busy,tracks);
+      proposal=normalizeSchedule(raw);schedule=pack(proposal);violations=[...checkSchedule(schedule,memory.rules,war,busy,tracks),...maxedViolations(schedule.items,account)];
       const moves=scheduleMoves(before,schedule);
       this.emit(id,ctl,before?'revision':'proposal',{agent,round,headline:headline||schedule.summary,value:schedule,moves,...extra});
       this.emit(id,ctl,'guardrail',{violations,windows:war.windows,deferred:schedule.deferred});
@@ -583,7 +586,7 @@ class WarRoom{
       war=warWindows(next);context.warSchedule=war;
       plan(proposal,'scheduler',round,'War window moved by commander override. Re-placed '+schedule.items.length+' upgrades.',{override:next});
     };
-    plan(await ask1('economy','Propose a prioritised upgrade plan for the next 14 days. Return '+scheduleSchema+'.',context),'economy',1);
+    plan(await ask1('economy','Propose a prioritised upgrade plan for the next 14 days. Return '+scheduleSchema+'.'+(account?' account holds every hero, lab troop and spell, pet and equipment level with its maximum from the Clash of Clans API: only propose lab, hero, pet and equipment upgrades for items below their maximum, name them exactly as in account, and favour the heroes and units the player needs for war. Code rejects upgrades for items already at maximum.':''),context),'economy',1);
     followWar(1);
     let critiques=[],approved=false,round;
     for(round=1;round<=cfg.rounds;round++){

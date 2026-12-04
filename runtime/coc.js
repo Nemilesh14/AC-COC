@@ -174,4 +174,77 @@ function checkAssignments(assignments, summary) {
   return problems;
 }
 
-module.exports = { summarizeVillage, fetchPlayer, fetchCurrentWar, summarizeWar, warSchedule, checkAssignments, cocTime, normalTag, NAMES };
+// Win math for the live board: what is still possible for each side, from the API data alone.
+function warMath(summary) {
+  if (!summary?.clan) return null;
+  const open = list => list.reduce((n, m) => n + (3 - Math.min(3, m.starsGiven || 0)), 0);
+  const attacks = side => side.members.reduce((n, m) => n + m.attacksLeft, 0);
+  const us = summary.score.us, them = summary.score.them;
+  const ourOpen = open(summary.opponent.members), theirOpen = open(summary.clan.members);
+  const ourAttacks = attacks(summary.clan), theirAttacks = attacks(summary.opponent);
+  const ourBest = us + Math.min(ourOpen, ourAttacks * 3), theirBest = them + Math.min(theirOpen, theirAttacks * 3);
+  const maxStars = (summary.teamSize || summary.clan.members.length) * 3;
+  const lead = us - them;
+  const verdict = summary.state === 'warEnded' ? (lead > 0 ? 'Won' : lead < 0 ? 'Lost' : 'Tied on stars')
+    : ourBest < them ? 'Cannot win on stars'
+    : lead > 0 ? 'Ahead by ' + lead : lead < 0 ? 'Behind by ' + -lead : 'Level on stars';
+  return { us, them, maxStars, lead, ourOpenStars: ourOpen, openBases: summary.opponent.members.filter(m => m.starsGiven < 3).length,
+    ourAttacksLeft: ourAttacks, theirAttacksLeft: theirAttacks, ourBest, theirBest, verdict,
+    needed: Math.max(0, them - us + 1) };
+}
+
+// Turns the coach's plan into rows the board can show: who hits whom, Town Hall match-up, stars still on the base.
+function enrichPlan(plan, summary) {
+  const rows = [], removed = [], used = new Map();
+  for (const p of (Array.isArray(plan) ? plan : []).slice(0, 20)) {
+    const a = summary.clan?.members.find(m => m.position === Number(p?.attacker));
+    const t = summary.opponent?.members.find(m => m.position === Number(p?.target));
+    const problem = checkAssignments([p], summary)[0] || (a && (used.get(a.position) || 0) >= a.attacksLeft ? a.name + ' (#' + a.position + ') has ' + a.attacksLeft + ' attack(s) left.' : null);
+    if (problem) { removed.push(problem); continue; }
+    used.set(a.position, (used.get(a.position) || 0) + 1);
+    const diff = (a.townHall || 0) - (t.townHall || 0);
+    rows.push({ attacker: a.position, attackerName: a.name, attackerTh: a.townHall, target: t.position, targetName: t.name, targetTh: t.townHall,
+      matchup: diff > 0 ? '+' + diff + ' TH' : diff < 0 ? diff + ' TH' : 'mirror', edge: diff > 0 ? 'up' : diff < 0 ? 'down' : 'even',
+      starsTaken: t.starsGiven, starsOpen: 3 - t.starsGiven, goal: String(p.goal || '').slice(0, 20), why: String(p.why || '').slice(0, 120) });
+  }
+  return { rows, removed };
+}
+
+// What the Clash of Clans API says about the player's own account, for Village planning.
+// maxLevel is the API's maximum for that item; it never includes buildings, builders, timers or resources.
+const HERO_ORDER = ['Barbarian King', 'Archer Queen', 'Minion Prince', 'Grand Warden', 'Royal Champion'];
+function accountProfile(player) {
+  if (!player || !Array.isArray(player.heroes)) return null;
+  const row = x => ({ name: x.name, level: x.level, maxLevel: x.maxLevel, left: Math.max(0, (x.maxLevel || 0) - (x.level || 0)), pct: x.maxLevel ? Math.round(x.level / x.maxLevel * 100) : 0 });
+  const isPet = n => /^(L\.A\.S\.S\.I|Electro Owl|Mighty Yak|Unicorn|Frosty|Diggy|Poison Lizard|Phoenix|Spirit Fox|Angry Jelly|Sneezy)$/i.test(n);
+  const troops = (player.troops || []).filter(t => !/^Super /i.test(t.name));
+  return {
+    townHall: player.townHall, name: player.name, tag: player.tag,
+    heroes: (player.heroes || []).map(row).sort((a, b) => HERO_ORDER.indexOf(a.name) - HERO_ORDER.indexOf(b.name)),
+    pets: troops.filter(t => isPet(t.name)).map(row),
+    lab: [...troops.filter(t => !isPet(t.name)), ...(player.spells || [])].map(row).filter(x => x.left > 0).sort((a, b) => a.pct - b.pct),
+    labMaxed: [...troops.filter(t => !isPet(t.name)), ...(player.spells || [])].filter(x => x.level >= x.maxLevel).length,
+    maxed: [...troops, ...(player.spells || []), ...(player.equipment || []), ...(player.heroes || [])].filter(x => x.level >= x.maxLevel).map(x => x.name),
+    equipment: (player.equipment || []).map(row).sort((a, b) => b.level - a.level).slice(0, 12)
+  };
+}
+
+// Code check: no upgrade for something the API says is already at its maximum level.
+function maxedViolations(items, account) {
+  if (!account) return [];
+  const all = [...account.heroes, ...account.pets, ...account.equipment, ...(account.lab || [])];
+  const known = new Map(all.map(x => [x.name.toLowerCase(), x]));
+  for (const name of account.maxed || []) if (!known.has(name.toLowerCase())) known.set(name.toLowerCase(), { name, level: 1, maxLevel: 1, maxedOnly: true });
+  const out = [];
+  for (const item of items || []) {
+    const base = String(item.target || '').replace(/\s*(lv\.?|level)?\s*\d+(\s*(→|->|to)\s*\d+)?\s*$/i, '').trim().toLowerCase();
+    const entry = known.get(base);
+    if (!entry) continue;
+    const wanted = Number((String(item.target).match(/(\d+)\s*$/) || [])[1]);
+    if (entry.level >= entry.maxLevel) out.push({ rule: 'maxed', item: item.id, text: entry.name + ' is already at its maximum level' + (entry.maxedOnly ? '' : ' (' + entry.level + '/' + entry.maxLevel + ')') + ' according to the Clash of Clans API.' });
+    else if (wanted && wanted > entry.maxLevel) out.push({ rule: 'maxed', item: item.id, text: item.target + ' is above the maximum level ' + entry.maxLevel + ' reported by the Clash of Clans API.' });
+  }
+  return out;
+}
+
+module.exports = { summarizeVillage, fetchPlayer, fetchCurrentWar, summarizeWar, warSchedule, checkAssignments, warMath, enrichPlan, accountProfile, maxedViolations, cocTime, normalTag, NAMES };

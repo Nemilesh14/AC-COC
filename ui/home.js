@@ -8,7 +8,7 @@
   const scopeNames = {':discussion:':'discussion', ':battle:':'battle', ':village:':'village'};
   const turnKinds = new Set(['decision','scout','verdict','callout','question','answer']);
   const eventNames = {
-    retry: 'Agent retried', guardrail: 'Guardrail check', objections: 'Objection ledger', paused: 'Paused by player', resumed: 'Resumed', override: 'Commander override',
+    retry: 'Agent retried', guardrail: 'Guardrail check', objections: 'Objection ledger', account: 'Account from Clash of Clans API', paused: 'Paused by player', resumed: 'Resumed', override: 'Commander override',
     stopped: 'Stopped', outcome: 'Attack result saved', blueprint: 'Attack blueprint', schedule: 'Upgrade schedule',
     reasoning: 'Reasoning settings', task: 'Task assignment', patch: 'Code change',
     tests: 'Sandbox test', review: 'Code review', integration: 'Integrated revision',
