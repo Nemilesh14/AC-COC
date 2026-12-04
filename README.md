@@ -2,19 +2,91 @@
 
 **Clash of Commits 2026 · PS-AI-03 — Autonomous Team of AI Problem-Solvers (Clash of Clans AI War Room)**
 
-AC War Room is a desktop app where a team of specialised AI agents scout enemy bases, debate attack plans, schedule village upgrades and check each other's work. The player gets a plan the whole team has argued over and verified, not one chatbot's guess.
+AC War Room is a team of specialised AI agents that scout enemy bases, debate attack plans, schedule village upgrades and check each other's work. The player gets a plan the whole team has argued over and that code has verified, not one chatbot's guess.
+
+## Run it in one minute
+
+You need **Node.js 22.13 or newer** (24 recommended) from [nodejs.org](https://nodejs.org). There is nothing to install: the app has no runtime dependencies.
+
+```bash
+git clone https://github.com/logeswar589/AC-COC.git
+```
+
+```bash
+cd AC-COC
+```
+
+```bash
+npm start
+```
+
+Your browser opens at `http://127.0.0.1:4173/`. On Windows you can double-click **`Start.bat`** instead; on macOS or Linux run **`./start.sh`**.
+
+**What works with no API key:**
+- The app opens on a **scripted demo** Battle run, with a Village run next to it in the sidebar. Their agent outputs were written by hand to show the judging scenarios, and they are labelled as scripted everywhere. The engine, rule checks, objection ledger and scheduler that act on them are the real code.
+- New runs use **local Ollama models** by default. Install [Ollama](https://ollama.com), then run `ollama pull qwen3-vl:4b-instruct`, `ollama pull qwen3:4b-instruct` and `ollama pull gemma4:e2b`.
+- For hosted models or the Clash of Clans API, copy `.env.example` to `.env` and fill in what you use. Keys stay on your machine and in memory.
 
 ![War Room replay: Battle then Village](docs/media/war-room-replay.gif)
 
 **Battle:** the War Room asks for the attacker's camp capacity, and the Scout maps the defenses. Code rejects a 310/300 army. A Critic objects to the top-left entry, and code rejects the Tactician's "fix" because the entry didn't change. The Tactician then moves the entry to the bottom-right, and the map shows the old and new entry with the resolved objection. **Village:** the lab is idle and both builders free up in 3 hours. A commander override says the war starts in 10 hours. Code moves both hero upgrades after the war and catches a 25-hour builder gap. The final timeline lists what moved and why.
 
-Replay both runs yourself with one command, without a phone, a model or an API key (Node.js 22.5 or later):
+## A 30-second tour for judges
 
-```bash
-node demo/replay.js
+1. **Teamwork** (the first tab on every run) shows who objected, what changed in the plan, what code checked and who decided. It also has a run summary with model calls, tokens, time per agent, and how many objections were raised, fixed or dismissed.
+2. **Base map** draws the blueprint: defenses by threat, Clan Castle range, trap zones, the entry (old and new), the funnel, numbered spell drops, and each objection with its resolution.
+3. Open the **Village** demo in the sidebar. **Upgrade timeline** shows builder, lab, Pet House and Blacksmith lanes, the war window, what moved and why, and the account's hero and lab levels.
+4. **Live war** in the sidebar is the live clan-war board fed by the Clash of Clans API (it needs a coc token).
+
+The same runs replay in the terminal with `npm run replay`, which prints every decision without a browser.
+
+## How we meet PS-AI-03
+
+PS-AI-03 asks for an autonomous team of AI problem-solvers that acts as a Clash of Clans war room. The mapping below follows the judging areas as listed in our review of the problem statement. We could not open the official page from our build environment, so check it against the current wording.
+
+| What PS-AI-03 asks for | How AC War Room does it | Where it lives |
+|---|---|---|
+| Battle planning and scouting | Scout maps defenses from a screenshot. The Tactician plans army, heroes, spells, entry, funnel and timed callouts, sized to **your own** camps. The blueprint is drawn on the base map. | `runtime/war-battle.js`, `runtime/gamedata.js`, `ui/warroom.js` (map) |
+| A team of agents that collaborates and disagrees | 1–4 Critics, a Tactician that must answer every objection, and a Chief Reviewer or no-judge consensus with a minority report. The Teamwork tab shows the whole exchange. | `runtime/war-battle.js`, `runtime/war-ledger.js`, `ui/warroom.js` (Teamwork) |
+| Guardrails that a model cannot talk around | Army capacity, hero-war windows, idle gaps, double-booking, maxed upgrades and unresolved objections are all checked in code. A violation sends the plan back, or blocks the run. | `runtime/war-guardrails.js`, `runtime/war-ledger.js`, `runtime/gamedata.js`, `runtime/coc.js` |
+| Upgrade and economy planning | The Economy agent ranks upgrades and a deterministic scheduler places them on builders, the lab, the Pet House and the Blacksmith, keeping heroes free for war. Every upgrade is placed with a reason or deferred with one. | `runtime/war-village.js`, `runtime/war-scheduler.js`, `runtime/war-windows.js` |
+| The organizer's example: idle lab, two builders free in 3 hours, heroes needed for war | Covered by a test and by the Village demo run. | `test/warroom.test.js` ("organizer's example"), `demo/runs/village.json` |
+| Live data from Clash of Clans | The official Clash of Clans API supplies your Town Hall and levels, the war schedule (including CWL) and the Live war board. | `runtime/coc.js`, `runtime/usb-live.cjs`, `desktop/live.js` |
+| Human control | Pause, resume, stop, commander overrides (a war-time override moves the war window), and a capacity question when the run needs your input. | `runtime/warroom.js`, `runtime/war-windows.js` |
+| Memory and learning | Player rules, profile, war schedule and past attacks with their results. Strategies under 2★ are flagged so they aren't repeated. | `runtime/warroom.js` (memory), Teamwork tab |
+| Cost control | Caps on model calls and tokens per run, with per-agent meters. The run stops cleanly at the cap. | `runtime/warroom.js` (`call`), `test/rules.test.js` |
+| Dashboard and polish | The War board (Teamwork, map, timeline, briefing, guardrails), the Live war board, and a one-command standalone app. | `ui/`, `desktop/`, `server/` |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  UI["Browser or Studio window<br/>ui/ + desktop/"] <-->|messages| CTRL["Controller<br/>runtime/home.cjs"]
+  CTRL <--> SVC["Service process<br/>runtime/service.cjs"]
+  SVC --> ENGINE["War Room engine<br/>runtime/warroom.js"]
+  subgraph Agents
+    SCOUT[Scout] --> TAC[Battle Tactician]
+    TAC <-->|objections and revisions| CRIT["Critics 1–4"]
+    ECO["Upgrade & Economy"] <-->|critiques| CRIT
+    CRIT --> CHIEF["Chief Reviewer<br/>or consensus"]
+  end
+  ENGINE --> Agents
+  subgraph Code["Checked in code"]
+    ARMY["Army validator<br/>gamedata.js"]
+    LEDGER["Objection ledger<br/>war-ledger.js"]
+    GUARD["Guardrails<br/>war-guardrails.js"]
+    SCHED["Scheduler<br/>war-scheduler.js"]
+    WIN["War windows<br/>war-windows.js"]
+  end
+  ENGINE --> Code
+  Agents --> PROV["Model providers<br/>providers.js, agents.js"]
+  PROV --> OLL[Ollama] & API["OpenAI · Anthropic · Gemini"] & CLI["Codex · Claude Code · Gemini CLI"]
+  COC["Clash of Clans API<br/>coc.js"] --> ENGINE
+  COC --> LIVE["Live war board<br/>usb-live.cjs, live.js"]
+  ENGINE --> DB[("SQLite<br/>runs, events, memory")]
 ```
 
-It prints every decision and writes `demo/out/war-room-replay.html`, which plays the runs in the real War Room UI. These two runs are **scripted**: the agent outputs were written by hand to reproduce the judging scenarios. The engine, guardrails, objection ledger and scheduler that act on them are the real code. Real runs can be [recorded and replayed the same way](WAR-ROOM.md#replay-recorded-runs).
+Agents decide *what*; code decides *when* and whether a plan is allowed. Every message between agents is an event in the run, which is what the Teamwork tab, the debate view and the replay are built from.
 
 ## The agents
 
@@ -61,12 +133,35 @@ The Clash of Clans API also feeds **Village**: your real hero, lab, pet and equi
 - **Human control.** Pause, resume and stop any run, or type a **commander override** that every later agent must follow. A war-time override such as *"war starts in 6 hours"* moves the run's war window, and code re-places the upgrades at once.
 
 
-## Run it
+## Tests
 
-**Quickest way on Windows:** close Studio and double-click `INSTALL-WAR-ROOM.cmd` in this folder. It finds your AC Council Studio, installs this version into it and opens it. It needs Python 3 and offers to install it with winget if it's missing.
+```bash
+npm test
+```
 
+That runs the unit tests (39) on Node 22 or 24: Battle and Village planning, the guardrails, the objection ledger, critics disagreeing, consensus minority reports, cost caps, overrides, a 400-village scheduler check, live coaching and the Clash of Clans API client. They use scripted providers and mocked API responses, so they run offline.
 
-AC War Room runs inside **AC Council Studio**, a portable Windows desktop shell (Electron). This repository contains its source and integration tools. With a writable copy of the Windows Studio installation, close Studio and run the following from the repository root. Replace the example path with your executable.
+```bash
+npm install
+```
+
+```bash
+npx playwright install chromium
+```
+
+```bash
+npm run test:e2e
+```
+
+Those three commands install Playwright and run five browser tests against the standalone app, using only the scripted runs. GitHub Actions runs both suites on every push: [.github/workflows/test.yml](.github/workflows/test.yml).
+
+## AC Council Studio (Windows desktop shell)
+
+The same War Room also runs inside **AC Council Studio**, a portable Windows Electron shell that isn't part of this repository. It adds live USB screen capture and CLI account sign-in from a desktop window.
+
+**Quickest way:** close Studio and double-click `INSTALL-WAR-ROOM.cmd` in this folder. It finds your AC Council Studio, installs this version into it and opens it. It needs Python 3 and offers to install it with winget if it's missing.
+
+Or, with a writable copy of the Studio installation, close Studio and run the following from the repository root. Replace the example path with your executable.
 
 ```powershell
 $studio = "C:\Apps\AC Council Studio\AC Council Studio.exe"
@@ -75,15 +170,8 @@ py -3 integrate.py $studio
 ```
 
 - **Bundled CLI agents:** to include the pinned Codex and Gemini CLI packages, run `npm ci --prefix agents` from the repository root before integration.
-- **Local models:** install [Ollama](https://ollama.com) and run `ollama pull qwen3-vl:4b-instruct`, `ollama pull qwen3:4b-instruct`, `ollama pull qwen3:4b` and `ollama pull gemma4:e2b`.
 - **Hosted models:** open **Settings → Provider API keys** and pick the models under **War Room team**. For the strongest battle plans, use Gemini for the Scout and Tactician.
-- **Clash of Clans API:** add a token under **Provider API keys → coc**, registered for your IP address at developer.clashofclans.com. Then fetch your player or enter your clan tag in War Room memory. The API provides your Town Hall, the war schedule and live war coaching.
-
-Run the offline suite from the repository root with Node.js 24. The tests cover Battle and Village planning, guardrails, the objection ledger, session control, live coaching and the Clash of Clans API client, using scripted providers, simulated captures and mocked API responses.
-
-```powershell
-node --test test/warroom.test.js test/usb-live.test.js test/coc-api.test.js
-```
+- **Clash of Clans API:** add a token under **Provider API keys → coc**, registered for your IP address at developer.clashofclans.com. Then fetch your player or enter your clan tag in War Room memory.
 
 To rebuild the Windows shell from an AC IDE portable archive, see the [Studio build instructions](docs/STUDIO.md#install-locally).
 
@@ -91,18 +179,24 @@ To rebuild the Windows shell from an AC IDE portable archive, see the [Studio bu
 
 | Path | What it is |
 |---|---|
-| `runtime/warroom.js` | War Room engine: roles, debate rounds, consensus, guardrails, scheduler, pause/override, budget |
+| `server/` | Standalone app: `npm start` serves the War Room in your browser (`index.js`, `bridge.js`) |
+| `runtime/warroom.js` | War Room engine: memory, run control, model calls with budgets and per-agent meters, pause/override |
+| `runtime/war-battle.js`, `runtime/war-village.js` | The Battle and Village debates: who speaks in which order, revisions, verdicts |
+| `runtime/war-ledger.js` | Objection ledger: every high-severity objection to a verified fix or an accepted dismissal |
+| `runtime/war-guardrails.js`, `runtime/war-scheduler.js`, `runtime/war-windows.js` | Schedule rule checks, the deterministic scheduler, and war windows and overrides |
+| `runtime/war-prompts.js`, `runtime/war-util.js` | Agent personas, output schemas, defaults and shared helpers |
 | `runtime/gamedata.js` | Troop, spell and hero rules for army validation |
-| `runtime/coc.js` | Clash of Clans API client (player, current war, Clan War League) and village-export summariser |
+| `runtime/coc.js` | Clash of Clans API client (player, current war, Clan War League), win math and account levels |
 | `runtime/recorder.js` | Records runs (`WAR_ROOM_RECORD`) and replays them without a model |
-| `demo/replay.js` | One-command replay of recorded runs in the terminal and the real War Room UI |
-| `runtime/providers.js` | Model adapters for Ollama, OpenAI, Anthropic and Gemini (vision and token metering) |
+| `runtime/providers.js`, `runtime/agents.js` | Model adapters (Ollama, OpenAI, Anthropic, Gemini) and CLI agents (Codex, Claude Code, Gemini CLI) |
 | `runtime/usb-live.cjs` | Live coaching loop: Clash of Clans API war state or ADB screen capture, with CLI or hosted coaches |
 | `desktop/live.{js,css}` | Live war mode: score, win math, war map and the coach's plan table |
-| `ui/warroom.*` | War board: map overlay, timeline, briefing, guardrails, team and memory dialogs |
+| `ui/warroom.*` | War board: Teamwork, map overlay, timeline, briefing, guardrails, team and memory dialogs |
+| `demo/` | Scripted runs, `replay.js` and `record.js` (the README GIF) |
+| `test/`, `e2e/` | Unit tests and Playwright browser tests |
 | `WAR-ROOM.md` | Full feature guide |
 
-Planning runs, debates, attached screenshots and memory are stored locally in SQLite. Live coaching sends the current war state (and, with the USB source, screen frames) to the selected coach while the session is active.
+Planning runs, debates, attached screenshots and memory are stored locally in SQLite (`data/standalone/` for `npm start`, ignored by git). Live coaching sends the current war state (and, with the USB source, screen frames) to the selected coach while the session is active.
 
 ## Honest limits
 

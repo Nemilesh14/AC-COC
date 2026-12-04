@@ -61,6 +61,14 @@ Run `node --test test/warroom.test.js test/usb-live.test.js` with Node.js 24. Th
 - **Village account:** `service.cjs` `warStart` fetches the player from the API when `profile.playerTag` and a coc token are set. `accountProfile` sends heroes, lab, pets, equipment and the maxed list to the agents, `maxedViolations` adds the `maxed` rule, and an `account` event drives the level bars in `ui/warroom.js` (`renderAccount`).
 - **Checks run:** 33/33 offline tests. The live board was rendered from the real `desktop/index.html` with a mocked 15v15 war and coach, and the Village account panel through the replay, both in headless Chromium with no console errors. Not run: Studio on Windows, a real API token or a real CLI coach.
 
+## Standalone app, refactor, Teamwork and tests (2026-12-05)
+
+- **Standalone:** `npm start` (`server/index.js`) serves Studio's own desktop page with `server/bridge.js` in place of the Electron preload (HTTP POST plus Server-Sent Events). It runs the unchanged `home.cjs` controller and service. It binds to 127.0.0.1 only, checks the Host header and a per-start token, and reads keys from the environment or `.env` (memory only). Data lives in `data/standalone/` (ignored by git). On first start it replays `demo/runs/*.json` into the database as `[Scripted demo]` runs (`replayRecording` in `runtime/recorder.js`, which keeps the player's memory). `Start.bat` and `start.sh` wrap it. Studio integration is unchanged: `integrate.py` copies the new flat `runtime/war-*.js` files because they sit directly in `runtime/`.
+- **Refactor:** `runtime/warroom.js` is split into `war-prompts`, `war-util`, `war-ledger`, `war-guardrails`, `war-scheduler`, `war-windows`, `war-battle` and `war-village` (the last two are mixed into `WarRoom.prototype`), and formatted with Prettier at 120 columns. Verified: identical `demo/replay.js` output and identical event streams for both demo runs.
+- **Teamwork tab:** the first tab on every run, built from events. The engine now meters calls, tokens in/out and time per agent (`meter.agents`) and `meter.elapsedMs`.
+- **Tests:** `npm test` (39 unit tests, including `test/rules.test.js`), `npm run test:e2e` (5 Playwright tests against the standalone app), and `.github/workflows/test.yml`.
+- **Not verified here:** Studio on Windows after these changes, `Start.bat` on Windows, real model or API runs. CI runs unit tests on Windows and Linux.
+
 ## Keeping this current
 
 After a feature lands, update the relevant section with its entry point, storage or IPC changes, and the checks actually run. Record unfinished work here with the affected file and a reproducible next step.

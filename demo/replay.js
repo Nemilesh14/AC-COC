@@ -25,7 +25,7 @@ async function replay(file) {
   const rec = JSON.parse(fs.readFileSync(file, 'utf8'));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'war-replay-'));
   const council = new Council(dir, () => null);
-  const run = await replayRecording(council, rec);
+  const run = await replayRecording(council, rec, {extraConfig: rec.scripted ? {scripted: true, note: rec.note || ''} : {}});
   council.db.close?.();
   fs.rmSync(dir, {recursive: true, force: true});
   return {rec, run};

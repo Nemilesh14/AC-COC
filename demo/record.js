@@ -26,9 +26,14 @@ const gif = path.resolve(process.argv[2] || path.join(__dirname, '..', 'docs', '
     await step(i, kind === 'question' ? 2600 : kind === 'objections' || kind === 'revision' ? 1500 : 700, kind === 'objections' || kind === 'blueprint' ? '#cc-war-map' : '#cc-war');
   }
   await top('#cc-war-objections'); await wait(2600);
+  // Then the Teamwork tab: who objected, what changed, what code checked, who decided.
+  await p.click('#cc-war [data-tab="team"]'); await top('#cc-war'); await wait(2200);
+  await top('.cc-team-story'); await wait(2600);
+  await p.evaluate(() => { document.getElementById('cc-thread').scrollTop += 330; }); await wait(2600);
   // Village: first plan, war-time override, scheduler moves, gap caught, fixed, final timeline with reasons.
   await p.evaluate(() => { window.replay.select(1); window.replay.pause(); });
   const village = await p.evaluate(() => window.replay.runs[1].run.events.map(e => e.kind));
+  await p.click('#cc-war [data-tab="timeline"]');
   for (let i = 1; i <= village.length; i++) await step(i, ['override', 'revision', 'guardrail', 'schedule'].includes(village[i - 1]) ? 1500 : 700);
   await wait(3000);
   await context.close(); await browser.close();

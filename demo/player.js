@@ -23,7 +23,7 @@
     const e = r.run.events[shown - 1];
     const tab = name => document.querySelector('#cc-war [data-tab="' + name + '"]')?.click();
     if (e && r.scope === ':battle:') tab(['blueprint', 'decision'].includes(e.kind) ? 'map' : e.kind === 'guardrail' && e.data.violations?.length ? 'guard' : 'map');
-    if (e && r.scope === ':village:') tab(e.kind === 'decision' ? 'timeline' : 'timeline');
+    if (e && r.scope === ':village:' && document.querySelector('#cc-war [data-tab="team"][aria-selected="true"]') == null) tab('timeline');
     window.dispatchEvent(new CustomEvent('replay-step', {detail: {run: current, shown, kind: e?.kind}}));
   }
   function tick() {
