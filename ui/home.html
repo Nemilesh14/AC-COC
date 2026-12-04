@@ -103,12 +103,14 @@
               </div>
               <form id="cc-war-question" class="cc-war-question" hidden aria-labelledby="cc-war-question-head"><strong id="cc-war-question-head"></strong><p id="cc-war-question-text"></p><div id="cc-war-question-fields"></div><button>Continue</button></form>
               <div class="cc-war-tabs" role="tablist">
-                <button role="tab" data-tab="map" aria-selected="true">Base map</button>
+                <button role="tab" data-tab="team" aria-selected="true">Teamwork</button>
+                <button role="tab" data-tab="map">Base map</button>
                 <button role="tab" data-tab="timeline">Upgrade timeline</button>
                 <button role="tab" data-tab="briefing">Briefing</button>
                 <button role="tab" data-tab="guard">Guardrails &amp; budget</button>
               </div>
-              <div class="cc-war-panel" data-panel="map">
+              <div class="cc-war-panel" data-panel="team"><div id="cc-war-team"></div></div>
+              <div class="cc-war-panel" data-panel="map" hidden>
                 <div class="cc-war-layers" id="cc-war-layers"></div>
                 <div class="cc-war-map" id="cc-war-map"><img id="cc-war-img" alt="Base screenshot"><svg id="cc-war-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="Attack overlay"></svg><p id="cc-war-noimg">No screenshot. The overlay shows positions the Scout described.</p></div>
                 <div class="cc-war-legend"><span class="lg-high">High threat</span><span class="lg-trap">Trap zone</span><span class="lg-funnel">Funnel</span><span class="lg-spell">Spell drop</span><span class="lg-entry">Entry</span><span class="lg-objection">Objection</span></div>

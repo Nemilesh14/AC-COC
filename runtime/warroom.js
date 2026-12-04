@@ -158,7 +158,14 @@ class WarRoom {
     images.forEach((img, i) =>
       this.db.prepare('INSERT INTO war_assets VALUES(?,?,?,?)').run(id, i, img.mime, img.data)
     );
-    const ctl = { kind, abort: new AbortController(), paused: false, overrides: [], meter: { calls: 0, tokens: 0 } };
+    const ctl = {
+      kind,
+      started: Date.now(),
+      abort: new AbortController(),
+      paused: false,
+      overrides: [],
+      meter: { calls: 0, tokens: 0 }
+    };
     this.controls.set(id, ctl);
     const input = {
       request,
@@ -223,12 +230,16 @@ class WarRoom {
       (ctl.overrides.length
         ? ' The player has issued commander overrides; they take priority over your own judgement unless they break a game rule.'
         : '');
+    // Per-agent meter for the run summary: calls, tokens in and out, and time spent waiting on the model.
+    const agentMeter = (ctl.meter.agents ||= {})[role] ||= { seat, calls: 0, input: 0, output: 0, ms: 0 };
+    agentMeter.calls++;
     const once = async () => {
       const releaseRun = await this.acquire('run:' + id, cfg.parallel);
       const releaseAccount = await this.acquire(
         'account:' + (account?.id || parsed.provider),
         num(account?.maxInstances, 1, 8, account ? 2 : 8)
       );
+      const started = Date.now();
       try {
         return await this.ask(seat, prompt, payload, p => this.council.keys(p), ctl.abort.signal, reasoning, {
           images,
@@ -237,9 +248,12 @@ class WarRoom {
           role,
           onUsage: u => {
             ctl.meter.tokens += (u.input || 0) + (u.output || 0);
+            agentMeter.input += u.input || 0;
+            agentMeter.output += u.output || 0;
           }
         });
       } finally {
+        agentMeter.ms += Date.now() - started;
         releaseAccount();
         releaseRun();
       }
@@ -258,6 +272,7 @@ class WarRoom {
         throw error;
       if (ctl.meter.calls + 1 > cfg.budget.maxCalls) throw error;
       ctl.meter.calls++;
+      agentMeter.calls++;
       this.council.event(id, 'retry', { agent: role, message: error.message });
       result = await once();
     }
@@ -265,7 +280,8 @@ class WarRoom {
     return result;
   }
   emit(id, ctl, kind, data) {
-    this.council.event(id, kind, { ...data, meter: { ...ctl.meter } });
+    const elapsedMs = ctl.started ? Date.now() - ctl.started : undefined;
+    this.council.event(id, kind, { ...data, meter: { ...ctl.meter, elapsedMs } });
   }
 
   pastAttacks(memory) {

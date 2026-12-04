@@ -10,7 +10,7 @@
   let run = null,
     warConfig = null,
     memory = null,
-    tab = 'map',
+    tab = 'team',
     currentRunId = null;
   let images = [],
     village = '',
@@ -547,6 +547,136 @@
       .replace(/^blacksmith$/, 'Blacksmith');
   }
 
+  // ---------- teamwork: who objected, what changed, what code checked, who decided ----------
+  const who = agent =>
+    ({ scout: 'Scout', tactician: 'Tactician', critic: 'Critic', critic2: 'Critic 2', critic3: 'Critic 3', critic4: 'Critic 4',
+       economy: 'Economy', reviewer: 'Chief Reviewer', scheduler: 'Scheduler (code)', player: 'You', system: 'War Room' })[agent] || agent || 'War Room';
+  const planAreas = { entry: 'entry', funnel: 'funnel', spells: 'spells', army: 'army', heroes: 'heroes', steps: 'timing' };
+  function changedAreas(a, b) {
+    if (!a || !b) return [];
+    if (a.items || b.items) {
+      const key = s => JSON.stringify((s.items || []).map(i => [i.target, i.track, i.startHours]));
+      return key(a) === key(b) ? [] : ['schedule'];
+    }
+    return Object.entries(planAreas).filter(([f]) => JSON.stringify(a[f] ?? null) !== JSON.stringify(b[f] ?? null)).map(([, n]) => n);
+  }
+  function teamStory() {
+    const steps = [];
+    let lastPlan = null;
+    const seen = {};
+    for (const e of run.events) {
+      const d = e.data || {};
+      const short = t => (t.length > 170 ? t.slice(0, 167).trimEnd() + '…' : t);
+      const add = (actor, type, text, detail) => steps.push({ actor, type, text: short(String(text || '')), detail: short(String(detail || '')) });
+      if (e.kind === 'question') add('War Room', 'ask', d.headline);
+      else if (e.kind === 'answer') add('You', 'human', d.headline);
+      else if (e.kind === 'override') add('You', 'human', 'Commander override: ' + d.text, d.war ? 'Code moved the war window.' : '');
+      else if (e.kind === 'scout') add(who(d.agent), 'agent', d.headline, d.value?.defenses ? (d.value.defenses.length + ' defenses mapped') : '');
+      else if (e.kind === 'proposal') { add(who(d.agent), 'agent', 'Proposed: ' + d.headline); lastPlan = d.value; }
+      else if (e.kind === 'critique') {
+        const issues = d.value?.issues || [], high = issues.filter(i => i?.severity === 'high');
+        if (d.value?.approve) add(who(d.agent), 'agree', 'Approved', issues.length ? issues.length + ' minor note(s)' : '');
+        else add(who(d.agent), 'object', 'Objected: ' + ((high[0] || issues[0])?.issue || d.headline), high.length + ' high-severity, ' + (issues.length - high.length) + ' other');
+      } else if (e.kind === 'revision') {
+        const changed = changedAreas(lastPlan, d.value);
+        const moved = (d.moves || []).length;
+        add(who(d.agent), 'change', d.headline,
+          moved ? moved + ' upgrade(s) moved' : changed.length ? 'Changed: ' + changed.join(', ') : 'Nothing changed in the plan');
+        lastPlan = d.value;
+      } else if (e.kind === 'guardrail') {
+        if (d.autoFixed?.length) add('Code', 'code', 'Repaired the army', d.autoFixed.join(' '));
+        else {
+          const v = d.violations || [], what = d.army ? 'Army check' : 'Schedule check';
+          if (v.length) add('Code', 'fail', what + ' failed: ' + v[0].text, v.length > 1 ? '+' + (v.length - 1) + ' more' : '');
+          else add('Code', 'pass', what + ' passed', d.army ? d.army.housing + '/' + d.army.capacity + ' housing, ' + d.army.spellSpace + '/' + d.army.spellCapacity + ' spells' : '');
+        }
+      } else if (e.kind === 'objections') {
+        for (const o of d.items || []) {
+          const before = seen[o.id];
+          seen[o.id] = o.status + '|' + o.note;
+          if (!before) add('Ledger', 'object', o.id + ' raised by ' + who(o.by) + ' (' + o.area + '): ' + o.issue);
+          else if (before !== seen[o.id]) {
+            if (o.status === 'fixed') add('Code', 'pass', o.id + ' fixed and verified', o.resolution?.change || '');
+            else if (o.status === 'dismissed') add('Ledger', 'agree', o.id + ' dismissed with evidence, accepted by ' + (o.resolution?.acceptedBy || 'the team'), o.resolution?.evidence || '');
+            else if (o.status === 'disputed') add('Tactician', 'change', o.id + ' dismissed with evidence, waiting for acceptance', o.resolution?.evidence || '');
+            else add('Code', 'fail', o.id + ' still open', o.note);
+          }
+        }
+      } else if (e.kind === 'verdict') add('Chief Reviewer', d.value?.overruled ? 'fail' : d.value?.approved ? 'decide' : 'object', d.headline);
+      else if (e.kind === 'blueprint') add('War Room', 'decide', 'Published the attack blueprint', d.objections?.length ? d.objections.length + ' objection(s) on the map' : '');
+      else if (e.kind === 'schedule') add('War Room', 'decide', 'Published the upgrade timeline', (d.items || []).length + ' upgrades placed, ' + (d.deferred || []).length + ' deferred');
+      else if (e.kind === 'decision') add(d.mode === 'consensus' ? 'Team consensus' : 'Chief Reviewer', 'decide', d.mode === 'consensus' ? 'Every agent agreed' : 'Final decision recorded', 'Full briefing on the Briefing tab');
+      else if (e.kind === 'error') add('Code', 'fail', 'Run stopped: ' + d.message);
+      else if (e.kind === 'stopped') add('You', 'human', 'Stopped the run');
+    }
+    return steps;
+  }
+  function renderTeamwork() {
+    const box = get('war-team');
+    box.replaceChildren();
+    const cfg = run.config || {};
+    const meter = run.events.findLast(e => e.data?.meter)?.data.meter || { calls: 0, tokens: 0 };
+    const ledger = last(['blueprint'])?.objections || last(['objections'])?.items || [];
+    const count = s => ledger.filter(o => o.status === s).length;
+    const guards = run.events.filter(e => e.kind === 'guardrail' && !e.data.autoFixed);
+    const failedChecks = guards.filter(e => (e.data.violations || []).length).length;
+    const decision = last(['decision']), error = last(['error']);
+    const outcome = decision ? (decision.mode === 'consensus' ? 'Agreed by every agent' : 'Approved by the Chief Reviewer')
+      : error ? 'Blocked: ' + error.message : run.state === 'running' || run.state === 'paused' ? 'In progress' : run.state;
+    if (cfg.scripted) box.append(el('p', 'Scripted demo run: the agents\' outputs were written by hand to show the judging scenarios. The engine, rule checks, objection ledger and scheduler are the real code. No model was called, so tokens are 0 and times are replay times.', 'cc-team-note'));
+    const head = el('div', null, 'cc-team-outcome ' + (decision ? 'ok' : error ? 'bad' : ''));
+    head.append(el('strong', outcome), el('span', (cfg.reviewer === false ? 'No-judge consensus' : 'Chief Reviewer judges') + ' · ' + (cfg.critics || 1) + ' critic(s) · up to ' + (cfg.rounds || 2) + ' rounds'));
+    box.append(head);
+    const stats = el('div', null, 'cc-team-stats');
+    const stat = (label, value, note) => { const s = el('div'); s.append(el('span', label), el('strong', String(value))); if (note) s.append(el('small', note)); stats.append(s); };
+    stat('Model calls', meter.calls);
+    stat('Tokens', (meter.tokens || 0).toLocaleString(), meter.tokens ? '' : cfg.scripted ? 'scripted run' : 'not reported');
+    stat('Time', meter.elapsedMs != null ? (meter.elapsedMs / 1000).toFixed(1) + ' s' : '—');
+    stat('Objections', ledger.length, ledger.length ? count('fixed') + ' fixed · ' + count('dismissed') + ' dismissed · ' + (ledger.length - count('fixed') - count('dismissed')) + ' open' : 'none raised');
+    stat('Code checks', guards.length, failedChecks + ' failed, sent back');
+    stat('Overrides', run.events.filter(e => e.kind === 'override').length);
+    box.append(stats);
+    const steps = teamStory();
+    const ol = el('ol', null, 'cc-team-story');
+    for (const s of steps) {
+      const li = el('li', null, 'is-' + s.type);
+      li.append(el('span', s.actor, 'cc-team-actor'));
+      const body = el('div'); body.append(el('p', s.text)); if (s.detail) body.append(el('small', s.detail));
+      li.append(body);
+      ol.append(li);
+    }
+    box.append(el('h4', 'How the team decided'), ol);
+    const agents = Object.entries(meter.agents || {});
+    if (agents.length) {
+      const table = el('table', null, 'cc-team-agents');
+      const hr = el('tr');
+      for (const t of ['Agent', 'Model', 'Calls', 'Tokens in', 'Tokens out', 'Time', 'Cost']) hr.append(el('th', t));
+      const thead = el('thead'); thead.append(hr); table.append(thead);
+      const tbody = el('tbody');
+      for (const [role, a] of agents) {
+        const provider = String(a.seat || '').split('/')[0];
+        // Only what was measured: local and CLI runs have no per-token bill; hosted prices are not assumed.
+        const cost = cfg.scripted ? 'none (scripted)' : provider === 'ollama' ? 'local, free' : provider.endsWith('-cli') ? 'your CLI plan' : 'billed by provider (tokens shown)';
+        const tr = el('tr');
+        for (const v of [who(role), a.seat, a.calls, a.input.toLocaleString(), a.output.toLocaleString(), (a.ms / 1000).toFixed(1) + ' s', cost]) tr.append(el('td', String(v)));
+        tbody.append(tr);
+      }
+      table.append(tbody);
+      box.append(el('h4', 'Per agent'), table);
+    }
+    if (cfg.kind === 'battle') {
+      const attacks = (memory?.attacks || []).filter(a => a.stars != null);
+      const ul = el('ul', null, 'cc-team-results');
+      for (const a of attacks.slice(0, 8)) {
+        const strategy = (() => { try { return JSON.parse(a.plan).strategy; } catch { return ''; } })();
+        ul.append(el('li', new Date(a.created).toLocaleDateString() + ' · ' + a.stars + '★ ' + a.destruction + '% · ' + (strategy || '').slice(0, 90) + (a.notes ? ' — ' + a.notes : ''), a.stars < 2 ? 'cc-bad' : 'cc-good'));
+      }
+      box.append(el('h4', 'Your recorded attack results'));
+      if (attacks.length) box.append(ul, el('p', 'Strategies under 2★ are flagged to the Tactician so they are not repeated.', 'cc-hint'));
+      else box.append(el('p', 'No results recorded yet. After the raid, use Record result below the board; results appear here and future plans learn from them.', 'cc-hint'));
+    }
+  }
+
   // ---------- briefing ----------
   function list(title, items, fmt) {
     if (!items?.length) return [];
@@ -737,7 +867,8 @@
     get('war-state').dataset.state = run.state;
     get('war-mode').textContent =
       (run.config?.kind === 'village' ? 'Village' : 'Battle') +
-      (run.config?.reviewer === false ? ' · no-judge' : ' · judged');
+      (run.config?.reviewer === false ? ' · no-judge' : ' · judged') +
+      (run.config?.scripted ? ' · scripted demo' : '');
     get('war-pause').hidden = get('war-stop').hidden = get('war-override-form').hidden = !active;
     get('war-pause').querySelector('span').textContent = run.state === 'paused' ? 'Resume' : 'Pause';
     get('war-pause')
@@ -745,6 +876,7 @@
       .setAttribute('href', run.state === 'paused' ? '#cc-i-play' : '#cc-i-pause');
     get('war-after').hidden = !(run.config?.kind === 'battle' && last(['blueprint']));
     renderQuestion(active);
+    if (tab === 'team') renderTeamwork();
     if (tab === 'map') renderMap();
     if (tab === 'timeline') renderTimeline();
     if (tab === 'briefing') renderBriefing();
@@ -1499,7 +1631,7 @@
       }
       if (run.id !== currentRunId) {
         currentRunId = run.id;
-        setTab(run.config?.kind === 'village' ? 'timeline' : 'map');
+        setTab('team');
       } else render();
       if (!memory) send('warMemory');
     }
