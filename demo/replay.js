@@ -8,8 +8,8 @@
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const root = path.join(__dirname, '..');
 const {Council} = require(path.join(root, 'runtime/council'));
-const {WarRoom, roleTitle} = require(path.join(root, 'runtime/warroom'));
-const {replayAsk} = require(path.join(root, 'runtime/recorder'));
+const {roleTitle} = require(path.join(root, 'runtime/warroom'));
+const {replayRecording} = require(path.join(root, 'runtime/recorder'));
 
 const args = process.argv.slice(2);
 const quiet = args.includes('--quiet');
@@ -25,28 +25,7 @@ async function replay(file) {
   const rec = JSON.parse(fs.readFileSync(file, 'utf8'));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'war-replay-'));
   const council = new Council(dir, () => null);
-  let id, completed = 0;
-  const actions = [...(rec.actions || [])].sort((a, b) => a.afterCalls - b.afterCalls);
-  const war = new WarRoom(council, {ask: replayAsk(rec, {delay: 2, onCall: () => {
-    completed++;
-    // Overrides land when the recorded number of model calls has completed, as they did in the live run.
-    while (actions[0]?.type === 'override' && actions[0].afterCalls <= completed) war.override(id, actions.shift().value);
-  }})});
-  // Recorded war times are shifted so the schedule is as far away now as it was when recorded.
-  const shift = Date.now() - (rec.recordedAt || Date.now());
-  const memWar = {...(rec.memory?.war || {})};
-  for (const k of ['nextWar', 'endTime']) if (memWar[k]) memWar[k] = new Date(Date.parse(memWar[k]) + shift).toISOString();
-  war.remember('rules', rec.memory?.rules || []);
-  war.remember('war', memWar);
-  war.remember('profile', rec.memory?.profile || {});
-  id = war.create(rec.kind, rec.request, rec.attachments || {}, {...rec.config, accounts: []});
-  for (let i = 0; i < 3000; i++) {
-    const run = council.read(id);
-    if (run.events.at(-1)?.kind === 'question' && actions[0]?.type === 'answer') war.answer(id, actions.shift().value);
-    if (!['running', 'paused'].includes(run.state)) break;
-    await new Promise(r => setTimeout(r, 5));
-  }
-  const run = council.read(id);
+  const run = await replayRecording(council, rec);
   council.db.close?.();
   fs.rmSync(dir, {recursive: true, force: true});
   return {rec, run};

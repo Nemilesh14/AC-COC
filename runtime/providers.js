@@ -129,7 +129,11 @@ async function ask(seat, instruction, input, keyFor, signal, reasoning={}, optio
   Object.assign(provider==='google'?body.generationConfig:body,reasoning);
   let raw;const usage={input:estimate,output:0};
   if(provider==='ollama') {
-    raw=await ollamaContent(url,headers,body,signal,usage);
+    raw=await ollamaContent(url,headers,body,signal,usage).catch(error=>{
+      // A refused connection means Ollama isn't running; say so plainly instead of a socket error.
+      if(/ECONNREFUSED|fetch failed/i.test(error.message+' '+(error.cause?.code||'')))throw Error('Ollama is not running at 127.0.0.1:11434. Install it from ollama.com and pull '+model+', pick a hosted or CLI model under War Room team, or open a [Scripted demo] run.');
+      throw error;
+    });
   } else {
     const res=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(300000)]):AbortSignal.timeout(300000)});
     if(!res.ok)throw Error(provider+' returned HTTP '+res.status+' for '+model+'. Check the model, credential and provider availability.');

@@ -14,7 +14,9 @@ const CLIS = {
 };
 
 function which(name) {
-  try { return execFileSync('where.exe', [name], {encoding: 'utf8', windowsHide: true}).split(/\r?\n/).find(Boolean) || null; } catch { return null; }
+  // Windows uses where.exe (as in Studio); macOS and Linux use which (standalone app).
+  const finder = process.platform === 'win32' ? 'where.exe' : 'which';
+  try { return execFileSync(finder, [name], {encoding: 'utf8', windowsHide: true}).split(/\r?\n/).find(Boolean) || null; } catch { return null; }
 }
 // Returns {file, args, env} for launching a CLI. Bundled CLIs run on Studio's own Node runtime.
 function launcher(cli) {
@@ -33,7 +35,7 @@ function launcher(cli) {
     return found ? {file: found, args: [], env: {}, bundled: false} : null;
   }
   if (cli === 'claude-cli') {
-    const local = path.join(os.homedir(), '.local', 'bin', 'claude.exe');
+    const local = path.join(os.homedir(), '.local', 'bin', process.platform === 'win32' ? 'claude.exe' : 'claude');
     const found = fs.existsSync(local) ? local : which('claude');
     return found ? {file: found, args: [], env: {}, bundled: false} : null;
   }

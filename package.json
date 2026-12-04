@@ -1,0 +1,17 @@
+{
+  "name": "ac-war-room",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AC War Room: an autonomous team of AI agents for Clash of Clans battle and village planning (Clash of Commits 2026, PS-AI-03).",
+  "license": "0BSD",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test \"test/*.test.js\"",
+    "test:e2e": "node --test --test-concurrency=1 \"e2e/*.e2e.js\"",
+    "replay": "node demo/replay.js"
+  }
+}
