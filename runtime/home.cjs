@@ -98,7 +98,7 @@ function createController(host,context){
   if(m.action==='warAccountLogin'){const a=accounts().find(x=>x.id===m.value);if(!a)throw Error('Unknown account.');const launch=agents.launcher(a.cli);if(!launch)throw Error(agents.CLIS[a.cli].label+' is not installed.');
    const env={...agents.cleanEnv(process.env),...launch.env,...agents.accountEnv(a.cli,a)};if(!launch.env.ELECTRON_RUN_AS_NODE)delete env.ELECTRON_RUN_AS_NODE;
    const child=spawnProcess(launch.file,[...launch.args,...agents.loginCommand(a.cli)],{env,detached:true,stdio:'ignore',windowsHide:false,cwd:a.dir||require('node:os').homedir()});
-   child.on('error',e=>post({type:'councilError',text:e.message}));child.unref();
+   child.on('error',e=>post({type:'councilError',text:e.message}));child.on('exit',()=>{catalog().then(c=>post({type:'warCatalog',catalog:c})).catch(()=>{});});child.unref();
    post({type:'councilInfo',text:'Sign-in opened in a new window for '+a.label+'. Finish it there, then press Refresh.'});return;}
   if(m.action==='warSettings'){const v=m.value||{};const cur=warConfig();
    const seats={...cur.seats};for(const [role,seat] of Object.entries(v.seats||{}))if(/^(ollama|openai|anthropic|google|claude-cli|codex-cli|gemini-cli)\/\S+$/.test(seat))seats[role]=seat;

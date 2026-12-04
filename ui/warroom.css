@@ -187,3 +187,47 @@
 }
 
 #council #cc-accounts > .cc-ghost { height: 30px; padding: 0 14px; border-radius: 8px; font-size: 12.5px; }
+
+/* seat rows v2: name + effort on top, three aligned fields below */
+.cc-seat-row { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 14px 16px; grid-template-columns: none; }
+.cc-seat-top .cc-seat-name { text-align: left; }
+.cc-seat-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.cc-seat-effort { flex: none; }
+.cc-muted-note { font-size: 12px; color: var(--cc-muted); }
+.cc-seat-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 150px; gap: 8px; align-items: center; }
+.cc-dd { min-width: 0; }
+#council .cc-dd-button, #council .cc-dd-input, .cc-dd-static {
+  width: 100%; height: 34px; padding: 0 30px 0 11px; border: 1px solid var(--cc-line); border-radius: 9px;
+  background: var(--cc-bg); color: var(--cc-fg); font-size: 12.5px; text-align: left; justify-content: flex-start; gap: 6px;
+  display: flex; align-items: center; min-width: 0; position: relative;
+}
+#council .cc-dd-button::after { content: ''; position: absolute; right: 11px; top: 50%; width: 6px; height: 6px; margin-top: -5px; border-right: 1.5px solid var(--cc-muted); border-bottom: 1.5px solid var(--cc-muted); transform: rotate(45deg); }
+#council .cc-dd-button:hover { background: color-mix(in srgb, var(--cc-bg) 70%, var(--cc-hover)); border-color: color-mix(in srgb, var(--cc-fg) 18%, transparent); }
+#council .cc-dd-button[aria-expanded="true"] { border-color: color-mix(in srgb, var(--cc-fg) 35%, transparent); }
+#council .cc-dd-button.warn { border-color: rgb(245 184 61 / 45%); }
+.cc-dd-face { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+#council .cc-dd-note { flex: none; font-size: 11px; color: var(--cc-muted); margin-left: auto; }
+#council .cc-dd-note.warn { color: var(--war-amber); }
+#council .cc-dd-input { padding-right: 11px; outline: none; border-color: color-mix(in srgb, var(--cc-fg) 35%, transparent); }
+.cc-dd-static { color: var(--cc-muted); background: transparent; border-style: dashed; padding-right: 11px; }
+#council .cc-dd-menu {
+  position: fixed; inset: auto; margin: 0; padding: 5px; max-height: 300px; overflow: auto; scrollbar-width: thin;
+  background: var(--cc-menu); color: var(--cc-fg); border: 1px solid var(--cc-line); border-radius: 11px; box-shadow: 0 14px 40px rgb(0 0 0 / 45%);
+}
+#council .cc-dd-item { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 16px; height: 32px; padding: 0 10px; border-radius: 7px; font-size: 12.5px; text-align: left; color: var(--cc-fg); white-space: nowrap; }
+#council .cc-dd-item:hover, #council .cc-dd-item:focus-visible { background: var(--cc-hover); outline: none; }
+#council .cc-dd-item[aria-selected="true"] { background: var(--cc-selected); }
+#council .cc-dd-item[aria-selected="true"]::before { content: '✓'; margin-right: -8px; color: var(--cc-fg); font-size: 11px; }
+#council .cc-dd-item small { font-size: 11px; color: var(--cc-muted); }
+#council .cc-dd-item small.warn { color: var(--war-amber); }
+#council .cc-dd-item.action { color: var(--cc-muted); border-top: 1px solid var(--cc-line); border-radius: 0 0 7px 7px; margin-top: 4px; }
+#council .cc-signin { height: 34px; padding: 0 12px; border-radius: 9px; font-size: 12.5px; font-weight: 600; background: var(--war-amber); color: #1a1406; }
+#council .cc-signin:hover { background: color-mix(in srgb, var(--war-amber) 85%, #fff); }
+#council .cc-signin.waiting { background: transparent; color: var(--war-amber); border: 1px dashed rgb(245 184 61 / 55%); font-weight: 500; }
+.cc-ready { font-size: 12px; color: var(--war-green); padding-left: 4px; }
+@media (max-width: 760px) { .cc-seat-fields { grid-template-columns: 1fr; } }
+
+#council .cc-dd-item { justify-content: flex-start; position: relative; padding-left: 28px; }
+#council .cc-dd-item small { margin-left: auto; }
+#council .cc-dd-item[aria-selected="true"]::before { position: absolute; left: 10px; margin: 0; }
+#council .cc-dd-item.action { padding-left: 10px; }

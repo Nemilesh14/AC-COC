@@ -316,63 +316,119 @@
       b.onclick = () => { for (const o of container.querySelectorAll('button')) o.setAttribute('aria-checked', String(o === b)); onPick(b.dataset.value); };
     }
   }
-  function select(options, value, label) {
-    const sel = el('select'); sel.setAttribute('aria-label', label);
-    for (const [v, t] of options) sel.add(new Option(t, v, false, v === value));
-    if (value && !options.some(([v]) => v === value)) sel.add(new Option(value, value, true, true));
-    return sel;
+  // Themed dropdown (replaces native <select> so menus match Studio instead of Windows).
+  function dropdown(items, value, label, onChange) {
+    const wrap = el('div', null, 'cc-dd');
+    const button = el('button', null, 'cc-dd-button'); button.type = 'button';
+    button.setAttribute('aria-haspopup', 'listbox'); button.setAttribute('aria-label', label);
+    const menu = el('div', null, 'cc-dd-menu'); menu.popover = 'auto'; menu.setAttribute('role', 'listbox');
+    const current = items.find(i => !i.action && i.value === value) || items.find(i => !i.action);
+    const face = el('span', current?.label ?? '—', 'cc-dd-face');
+    if (current?.warn) button.classList.add('warn');
+    button.append(face);
+    if (current?.note) button.append(el('small', current.note, 'cc-dd-note' + (current.warn ? ' warn' : '')));
+    for (const item of items) {
+      const opt = el('button', null, 'cc-dd-item' + (item.action ? ' action' : '')); opt.type = 'button';
+      opt.setAttribute('role', item.action ? 'menuitem' : 'option');
+      if (!item.action) opt.setAttribute('aria-selected', String(item.value === current?.value));
+      opt.append(el('span', item.label));
+      if (item.note) opt.append(el('small', item.note, item.warn ? 'warn' : ''));
+      opt.onclick = () => { menu.hidePopover(); item.action ? item.action() : onChange(item.value); };
+      menu.append(opt);
+    }
+    get('team-dialog').append(menu);
+    const place = () => {
+      const r = button.getBoundingClientRect(), h = Math.min(menu.scrollHeight, 300);
+      menu.style.minWidth = r.width + 'px'; menu.style.left = r.left + 'px';
+      menu.style.top = (innerHeight - r.bottom > h + 12 ? r.bottom + 4 : Math.max(8, r.top - h - 4)) + 'px';
+    };
+    button.onclick = () => { place(); menu.togglePopover(); (menu.querySelector('[aria-selected=true]') || menu.firstElementChild)?.focus(); };
+    button.onkeydown = e => { if (e.key === 'ArrowDown') { e.preventDefault(); button.click(); } };
+    menu.onkeydown = e => {
+      const opts = [...menu.children], i = opts.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown') { e.preventDefault(); opts[Math.min(opts.length - 1, i + 1)]?.focus(); }
+      if (e.key === 'ArrowUp') { e.preventDefault(); opts[Math.max(0, i - 1)]?.focus(); }
+    };
+    menu.addEventListener('toggle', e => { button.setAttribute('aria-expanded', String(e.newState === 'open')); if (e.newState === 'closed' && menu.contains(document.activeElement)) button.focus(); });
+    wrap.append(button);
+    wrap.cleanup = () => menu.remove();
+    return wrap;
   }
-  function seatRow(role, title, hint, index) {
+  const staticField = text => el('div', text, 'cc-dd-static');
+  let pendingAdd = null, waitingLogin = new Set();
+  function seatRow(role, title, hint) {
     const seat = parse(draft.seats[role] || (role.startsWith('critic') ? draft.seats.critic : 'ollama/'));
     const row = el('div', null, 'cc-seat-row');
+    const top = el('div', null, 'cc-seat-top');
     const name = el('div', null, 'cc-seat-name'); name.append(el('strong', title), el('span', hint));
-    const provider = select(PROVIDERS, seat.provider, title + ' provider');
-    const controls = el('div', null, 'cc-seat-controls');
-    const effortBox = el('div', null, 'cc-seg cc-seg-sm');
-    for (const [v, t] of [['low', 'Low'], ['medium', 'Med'], ['high', 'High']]) { const b = el('button', t); b.type = 'button'; b.dataset.value = v; effortBox.append(b); }
+    const effortBox = el('div', null, 'cc-seg cc-seg-sm'); effortBox.setAttribute('role', 'radiogroup'); effortBox.setAttribute('aria-label', title + ' effort');
+    for (const [v, t] of [['low', 'Low'], ['medium', 'Med'], ['high', 'High']]) { const b = el('button', t); b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.value = v; effortBox.append(b); }
+    seg(effortBox, draft.effort[role] || 'medium', v => { draft.effort[role] = v; });
+    const effortSlot = el('div', null, 'cc-seat-effort');
+    top.append(name, effortSlot);
+    const fields = el('div', null, 'cc-seat-fields');
+    row.append(top, fields);
     const write = () => { draft.seats[role] = compose(seat); };
-    const renderControls = () => {
-      controls.replaceChildren(provider);
+    const render = () => {
+      for (const n of fields.children) n.cleanup?.();
+      fields.replaceChildren();
+      const provider = dropdown(PROVIDERS.map(([v, t]) => ({value: v, label: t})), seat.provider, title + ' provider', v => { seat.provider = v; seat.model = ''; seat.account = ''; render(); });
+      fields.append(provider);
       const cli = catalog?.clis.find(c => c.cli === seat.provider);
+      let extra = null;
       if (isCli(seat.provider)) {
         const accounts = cli?.accounts || [];
-        if (!accounts.some(a => a.id === seat.account)) seat.account = accounts[0]?.id || '';
-        const acct = select(accounts.map(a => [a.id, a.label + (a.signedIn ? '' : ' · not signed in')]), seat.account, title + ' account');
-        acct.onchange = () => { seat.account = acct.value; write(); };
-        const models = (cli?.models || ['default']).map(m => [m, m === 'default' ? 'Default model' : m]);
-        if (!models.some(([v]) => v === seat.model)) seat.model = 'default';
-        const model = select(models, seat.model, title + ' model');
-        model.onchange = () => { seat.model = model.value; write(); };
-        controls.append(acct, model);
-        if (!cli?.installed) controls.append(el('span', 'Not installed', 'cc-badge warn'));
+        if (!accounts.some(a => a.id === seat.account)) seat.account = (accounts.find(a => a.signedIn) || accounts[0])?.id || '';
+        const chosen = accounts.find(a => a.id === seat.account);
+        const items = accounts.map(a => ({value: a.id, label: a.label, note: a.signedIn ? 'Signed in' : 'Not signed in', warn: !a.signedIn}));
+        const faceItems = items.map(i => i.warn ? i : {...i, note: ''});
+        items.push({label: '+ Add another ' + (cli?.label || '') + ' account', action: () => { pendingAdd = {role, cli: seat.provider, known: accounts.map(a => a.id)}; send('warAccountAdd', {cli: seat.provider}); }});
+        const acct = dropdown(items, seat.account, title + ' account', v => { seat.account = v; write(); render(); });
+        acct.querySelector('.cc-dd-button .cc-dd-note')?.remove();
+        fields.append(acct);
+        const models = (cli?.models || ['default']).map(m => ({value: m, label: m === 'default' ? 'Default model' : m}));
+        if (!models.some(m => m.value === seat.model)) seat.model = 'default';
+        fields.append(dropdown(models, seat.model, title + ' model', v => { seat.model = v; write(); }));
+        if (!cli) extra = el('span', 'Loading…', 'cc-badge');
+        else if (!cli.installed) extra = el('span', 'Not installed', 'cc-badge warn');
+        else if (chosen && !chosen.signedIn) {
+          const waiting = waitingLogin.has(chosen.id);
+          extra = el('button', waiting ? 'Waiting for sign-in…' : 'Sign in', 'cc-signin' + (waiting ? ' waiting' : '')); extra.type = 'button';
+          extra.onclick = () => { waitingLogin.add(chosen.id); send('warAccountLogin', chosen.id); render(); };
+        } else if (chosen) extra = el('span', '● Ready', 'cc-ready');
       } else if (seat.provider === 'ollama') {
+        fields.append(staticField('Runs on this PC'));
         const list = catalog?.ollama?.length ? catalog.ollama : [seat.model].filter(Boolean);
         if (!list.includes(seat.model)) seat.model = list[0] || '';
-        const model = select(list.map(m => [m, m]), seat.model, title + ' model');
-        model.onchange = () => { seat.model = model.value; write(); };
-        controls.append(model);
-        if (!catalog?.ollama?.length) controls.append(el('span', 'Ollama offline', 'cc-badge warn'));
+        fields.append(dropdown(list.map(m => ({value: m, label: m})), seat.model, title + ' model', v => { seat.model = v; write(); }));
+        if (catalog && !catalog.ollama?.length) extra = el('span', 'Ollama offline', 'cc-badge warn');
       } else {
-        const input = el('input'); input.value = seat.model === 'default' ? '' : seat.model; input.placeholder = 'Model name'; input.setAttribute('aria-label', title + ' model');
-        const id = 'cc-models-' + seat.provider; input.setAttribute('list', id);
-        if (!document.getElementById(id)) { const dl = el('datalist'); dl.id = id; for (const m of API_MODELS[seat.provider] || []) dl.append(new Option(m)); document.body.append(dl); }
-        input.oninput = () => { seat.model = input.value.trim(); write(); };
-        if (!seat.model || seat.model === 'default') { seat.model = (API_MODELS[seat.provider] || [''])[0]; input.value = seat.model; }
-        controls.append(input);
+        fields.append(staticField('Uses your API key'));
+        if (!seat.model || seat.model === 'default') seat.model = (API_MODELS[seat.provider] || [''])[0];
+        const known = API_MODELS[seat.provider] || [];
+        const items = known.map(m => ({value: m, label: m}));
+        if (seat.model && !known.includes(seat.model)) items.unshift({value: seat.model, label: seat.model});
+        items.push({label: 'Custom model name…', action: () => { seat.editing = true; render(); }});
+        if (seat.editing) {
+          const input = el('input', null, 'cc-dd-input'); input.value = seat.model; input.placeholder = 'Model name'; input.setAttribute('aria-label', title + ' model name');
+          const commit = () => { seat.editing = false; if (input.value.trim()) seat.model = input.value.trim(); write(); render(); };
+          input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); commit(); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); seat.editing = false; render(); } };
+          input.onblur = commit;
+          fields.append(input); setTimeout(() => input.focus());
+        } else fields.append(dropdown(items, seat.model, title + ' model', v => { seat.model = v; write(); }));
       }
-      const noEffort = seat.provider === 'gemini-cli';
-      effortBox.hidden = noEffort;
-      if (!noEffort) controls.append(effortBox);
+      if (extra) fields.append(extra); else fields.append(el('span'));
+      effortSlot.replaceChildren(seat.provider === 'gemini-cli' ? el('span', 'Effort set by Gemini', 'cc-muted-note') : effortBox);
       write();
     };
-    provider.onchange = () => { seat.provider = provider.value; seat.model = ''; renderControls(); };
-    seg(effortBox, draft.effort[role] || 'medium', v => { draft.effort[role] = v; });
-    renderControls();
-    row.append(name, controls);
+    render();
+    row.cleanup = () => { for (const n of fields.children) n.cleanup?.(); };
     return row;
   }
   function renderSeats() {
-    const box = get('team-seats'); box.replaceChildren();
+    const box = get('team-seats');
+    for (const r of box.children) r.cleanup?.();
+    box.replaceChildren();
     const critics = draft.critics;
     for (const [role, title, hint] of SEATS) {
       if (role.startsWith('critic') && role !== 'critic' && Number(role.slice(-1)) > critics) continue;
@@ -400,16 +456,16 @@
         minus.onclick = () => send('warAccountUpdate', {id: a.id, maxInstances: (a.maxInstances || 1) - 1});
         plus.onclick = () => send('warAccountUpdate', {id: a.id, maxInstances: (a.maxInstances || 1) + 1});
         step.append(minus, val, plus);
-        const login = el('button', a.signedIn ? 'Re-sign in' : 'Sign in', a.signedIn ? 'cc-ghost' : 'cc-primary'); login.type = 'button';
-        login.disabled = !cli.installed; login.onclick = () => send('warAccountLogin', a.id);
+        const waiting = !a.signedIn && waitingLogin.has(a.id);
+        const login = el('button', a.signedIn ? 'Re-sign in' : waiting ? 'Waiting…' : 'Sign in', a.signedIn || waiting ? 'cc-ghost' : 'cc-primary'); login.type = 'button';
+        login.disabled = !cli.installed; login.onclick = () => { waitingLogin.add(a.id); send('warAccountLogin', a.id); renderAccounts(); };
         row.append(dot, label, step, login);
         if (!a.id.startsWith('pc-')) { const rm = el('button', 'Remove', 'cc-ghost cc-danger'); rm.type = 'button'; rm.onclick = () => send('warAccountRemove', a.id); row.append(rm); }
         card.append(row);
       }
       box.append(card);
     }
-    const refresh = el('button', 'Refresh sign-in status', 'cc-ghost'); refresh.type = 'button'; refresh.onclick = () => send('warCatalog');
-    box.append(refresh);
+    box.append(el('p', 'Sign-in status updates automatically after you finish signing in.', 'cc-sw-intro'));
   }
   function setPane(next) {
     pane = next;
@@ -442,8 +498,11 @@
     get('team-error').textContent = '';
     setPane(startPane);
     send('warCatalog');
+    clearInterval(catalogTimer); catalogTimer = setInterval(() => send('warCatalog'), 4000);
     if (!get('team-dialog').open) get('team-dialog').showModal();
   }
+  let catalogTimer = null, catalogKey = '';
+  get('team-dialog').addEventListener('close', () => { clearInterval(catalogTimer); for (const r of get('team-seats').children) r.cleanup?.(); });
   get('team-form').onsubmit = event => {
     event.preventDefault();
     const missing = Object.entries(draft.seats).find(([role, seat]) => { const p = parse(seat); return !p.model || (isCli(p.provider) && !p.account); });
@@ -521,7 +580,17 @@
       else render();
       if (!memory) send('warMemory');
     }
-    if (m.type === 'warCatalog') { catalog = m.catalog; if (get('team-dialog').open) { if (pane === 'accounts') renderAccounts(); else renderSeats(); } }
+    if (m.type === 'warCatalog') {
+      const key = JSON.stringify(m.catalog);
+      if (key === catalogKey) return;
+      catalogKey = key; catalog = m.catalog;
+      for (const c of catalog.clis) for (const a of c.accounts) if (a.signedIn) waitingLogin.delete(a.id);
+      if (pendingAdd) {
+        const added = catalog.clis.find(c => c.cli === pendingAdd.cli)?.accounts.find(a => !pendingAdd.known.includes(a.id));
+        if (added) { const p = parse(draft.seats[pendingAdd.role]); p.account = added.id; draft.seats[pendingAdd.role] = compose(p); pendingAdd = null; }
+      }
+      if (get('team-dialog').open) { if (pane === 'accounts') renderAccounts(); else renderSeats(); }
+    }
     if (m.type === 'warAsset' && m.asset) { assets.set(m.id + ':' + m.idx, m.asset); if (run?.id === m.id) render(); }
     if (m.type === 'warMemory') { memory = m.memory; renderMemory(); if (run) render(); }
     if (m.type === 'councilStarted') { images = []; village = ''; includePlayer = false; get('village-text').value = ''; renderChips(); }
