@@ -18,10 +18,28 @@ function which(name) {
   const finder = process.platform === 'win32' ? 'where.exe' : 'which';
   try { return execFileSync(finder, [name], {encoding: 'utf8', windowsHide: true}).split(/\r?\n/).find(Boolean) || null; } catch { return null; }
 }
+// On Windows, Codex's bin/codex.js starts codex.exe with a plain spawn, so every agent call opened a visible
+// terminal window. Start the native codex.exe directly instead (hidden, like every other agent process) with the
+// same environment codex.js would set. Looks in Studio's bundle, then next to a global npm install.
+function codexNative(roots = [bundle], platform = process.platform, arch = process.arch) {
+  if (platform !== 'win32') return null;
+  const [pkg, triple] = arch === 'arm64' ? ['codex-win32-arm64', 'aarch64-pc-windows-msvc'] : ['codex-win32-x64', 'x86_64-pc-windows-msvc'];
+  for (const root of roots) {
+    for (const dir of [path.join(root, '@openai', pkg), path.join(root, '@openai', 'codex', 'node_modules', '@openai', pkg)]) {
+      const exe = path.join(dir, 'vendor', triple, 'bin', 'codex.exe');
+      if (fs.existsSync(exe)) return {exe, env: {CODEX_MANAGED_PACKAGE_ROOT: path.join(root, '@openai', 'codex'), CODEX_MANAGED_BY_NPM: '1'}};
+    }
+  }
+  return null;
+}
+
 // Returns {file, args, env} for launching a CLI. Bundled CLIs run on Studio's own Node runtime.
 function launcher(cli) {
   const node = {ELECTRON_RUN_AS_NODE: '1'};
   if (cli === 'codex-cli') {
+    const globalCodex = process.platform === 'win32' ? which('codex') : null;
+    const native = codexNative([bundle, ...(globalCodex ? [path.join(path.dirname(globalCodex), 'node_modules')] : [])]);
+    if (native) return {file: native.exe, args: [], env: native.env, bundled: native.exe.startsWith(bundle)};
     const js = path.join(bundle, '@openai', 'codex', 'bin', 'codex.js');
     if (fs.existsSync(js)) return {file: process.execPath, args: [js], env: node, bundled: true};
     const found = which('codex');
@@ -176,4 +194,4 @@ function seatAccount(cli, accountId, saved = []) {
   return account;
 }
 
-module.exports = {CLIS, run, status, launcher, accountEnv, cleanEnv, loginCommand, signedIn, allAccounts, seatAccount};
+module.exports = {CLIS, run, status, launcher, accountEnv, cleanEnv, loginCommand, signedIn, allAccounts, seatAccount, codexNative};
