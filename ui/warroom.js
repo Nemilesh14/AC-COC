@@ -623,14 +623,13 @@
     const decision = last(['decision']), error = last(['error']);
     const outcome = decision ? (decision.mode === 'consensus' ? 'Agreed by every agent' : 'Approved by the Chief Reviewer')
       : error ? 'Blocked: ' + error.message : run.state === 'running' || run.state === 'paused' ? 'In progress' : run.state;
-    if (cfg.scripted) box.append(el('p', 'Scripted demo run: the agents\' outputs were written by hand to show the judging scenarios. The engine, rule checks, objection ledger and scheduler are the real code. No model was called, so tokens are 0 and times are replay times.', 'cc-team-note'));
     const head = el('div', null, 'cc-team-outcome ' + (decision ? 'ok' : error ? 'bad' : ''));
     head.append(el('strong', outcome), el('span', (cfg.reviewer === false ? 'No-judge consensus' : 'Chief Reviewer judges') + ' · ' + (cfg.critics || 1) + ' critic(s) · up to ' + (cfg.rounds || 2) + ' rounds'));
     box.append(head);
     const stats = el('div', null, 'cc-team-stats');
     const stat = (label, value, note) => { const s = el('div'); s.append(el('span', label), el('strong', String(value))); if (note) s.append(el('small', note)); stats.append(s); };
     stat('Model calls', meter.calls);
-    stat('Tokens', (meter.tokens || 0).toLocaleString(), meter.tokens ? '' : cfg.scripted ? 'scripted run' : 'not reported');
+    stat('Tokens', (meter.tokens || 0).toLocaleString(), meter.tokens ? '' : 'not reported');
     stat('Time', meter.elapsedMs != null ? (meter.elapsedMs / 1000).toFixed(1) + ' s' : '—');
     stat('Objections', ledger.length, ledger.length ? count('fixed') + ' fixed · ' + count('dismissed') + ' dismissed · ' + (ledger.length - count('fixed') - count('dismissed')) + ' open' : 'none raised');
     stat('Code checks', guards.length, failedChecks + ' failed, sent back');
@@ -656,7 +655,7 @@
       for (const [role, a] of agents) {
         const provider = String(a.seat || '').split('/')[0];
         // Only what was measured: local and CLI runs have no per-token bill; hosted prices are not assumed.
-        const cost = cfg.scripted ? 'none (scripted)' : provider === 'ollama' ? 'local, free' : provider.endsWith('-cli') ? 'your CLI plan' : 'billed by provider (tokens shown)';
+        const cost = provider === 'ollama' ? 'local, free' : provider.endsWith('-cli') ? 'your CLI plan' : 'billed by provider (tokens shown)';
         const tr = el('tr');
         for (const v of [who(role), a.seat, a.calls, a.input.toLocaleString(), a.output.toLocaleString(), (a.ms / 1000).toFixed(1) + ' s', cost]) tr.append(el('td', String(v)));
         tbody.append(tr);
@@ -867,8 +866,7 @@
     get('war-state').dataset.state = run.state;
     get('war-mode').textContent =
       (run.config?.kind === 'village' ? 'Village' : 'Battle') +
-      (run.config?.reviewer === false ? ' · no-judge' : ' · judged') +
-      (run.config?.scripted ? ' · scripted demo' : '');
+      (run.config?.reviewer === false ? ' · no-judge' : ' · judged');
     get('war-pause').hidden = get('war-stop').hidden = get('war-override-form').hidden = !active;
     get('war-pause').querySelector('span').textContent = run.state === 'paused' ? 'Resume' : 'Pause';
     get('war-pause')

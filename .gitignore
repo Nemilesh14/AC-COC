@@ -11,3 +11,6 @@ worktrees/
 node_modules/
 
 demo/out/
+
+# Real run recordings can include screenshots, village exports and player tags. Commit one on purpose with git add -f.
+recordings/

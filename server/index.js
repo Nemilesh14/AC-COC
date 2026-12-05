@@ -2,9 +2,9 @@
 'use strict';
 // Standalone AC War Room: the same engine, controller and UI as AC Council Studio, in your browser.
 //   npm start            (or node server/index.js)   then open the printed address
-//   --port 4173  --no-open  --no-demo  --data <folder>
-// Keys come from the environment or a .env file (see .env.example). With no keys it runs on local Ollama
-// models, and the scripted demo runs are loaded so there is always something to inspect.
+//   --port 4173  --no-open  --data <folder>
+// Keys come from the environment or a .env file (see .env.example). With no keys it runs on local Ollama models.
+// Set WAR_ROOM_RECORD=recordings to save every run for `npm run replay` and the demo GIF.
 const [major, minor] = process.versions.node.split('.').map(Number);
 if (major < 22 || (major === 22 && minor < 13)) {
   console.error('AC War Room needs Node.js 22.13 or newer (24 recommended). You have ' + process.version + '. Get it from https://nodejs.org');
@@ -23,6 +23,8 @@ const flag = name => args.includes('--' + name);
 const option = (name, fallback) => { const i = args.indexOf('--' + name); return i >= 0 && args[i + 1] ? args[i + 1] : fallback; };
 loadEnv(path.join(root, '.env'));
 const port = Number(option('port', process.env.PORT || 4173));
+// Recordings land in this folder (relative paths are taken from the project folder), for npm run replay and the GIF.
+if (process.env.WAR_ROOM_RECORD) process.env.WAR_ROOM_RECORD = path.resolve(root, process.env.WAR_ROOM_RECORD);
 const dataDir = path.resolve(option('data', process.env.AC_DATA_DIR || path.join(root, 'data', 'standalone')));
 fs.mkdirSync(dataDir, {recursive: true});
 const prefsFile = path.join(dataDir, 'settings.json');
@@ -137,7 +139,6 @@ function body(req) {
 
 // ---------- start ----------
 (async () => {
-  if (!flag('no-demo')) await seedDemoRuns().catch(e => console.warn('Could not load the scripted demo runs: ' + e.message));
   const {attach} = require('../runtime/home.cjs');
   let receive;
   attach(host, context, {onDidDispose: () => {}, webview: {postMessage: post, onDidReceiveMessage: fn => { receive = fn; }}});
@@ -203,32 +204,10 @@ async function modelSummary() {
   const parts = [ollama ? 'Ollama is running (default team)' : 'Ollama not found (the default team needs it: https://ollama.com)'];
   parts.push(keys.length ? 'API keys: ' + keys.join(', ') : 'no API keys (optional, see .env.example)');
   parts.push(secrets['council.coc'] ? 'Clash of Clans API token set' : 'no Clash of Clans API token (optional)');
-  return parts.join(' · ') + '. The scripted demo runs work without any of these.';
+  if (process.env.WAR_ROOM_RECORD) parts.push('recording runs to ' + path.resolve(root, process.env.WAR_ROOM_RECORD));
+  return parts.join(' · ') + '.';
 }
 function openBrowser(url) {
   const [cmd, cmdArgs] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
   try { spawn(cmd, cmdArgs, {stdio: 'ignore', detached: true}).on('error', () => {}).unref(); } catch {}
-}
-
-// The bundled scripted runs, replayed once through the real engine so a fresh install has a Battle and a Village run to open.
-async function seedDemoRuns() {
-  const {Council} = require('../runtime/council');
-  const {replayRecording} = require('../runtime/recorder');
-  const storage = path.join(dataDir, 'council');
-  fs.mkdirSync(storage, {recursive: true});
-  const council = new Council(storage, () => null);
-  try {
-    const have = council.db.prepare("SELECT COUNT(*) n FROM runs WHERE request LIKE '[Scripted demo]%'").get().n;
-    if (have) return;
-    const dir = path.join(root, 'demo', 'runs');
-    let battleId = null;
-    for (const file of fs.readdirSync(dir).filter(f => f.endsWith('.json')).sort()) {
-      const rec = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
-      const run = await replayRecording(council, rec, {delay: 0, requestPrefix: '[Scripted demo] ', keepMemory: true, extraConfig: {scripted: true, note: rec.note || ''}});
-      if (rec.kind === 'battle') battleId = run.id;
-      console.log('Loaded scripted demo run: ' + rec.label + ' (' + run.state + ')');
-    }
-    // First start opens on the scripted Battle run.
-    if (battleId && !prefs['workspace:council.selection']) persist('workspace:council.selection', {repo: null, scope: ':battle:', id: battleId});
-  } finally { council.db.close(); }
 }

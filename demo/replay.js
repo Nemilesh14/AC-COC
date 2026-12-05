@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 'use strict';
-// One-command replay of recorded War Room runs: no phone, no model, no API key.
-//   node demo/replay.js                 replays demo/runs/*.json, prints every decision, writes demo/out/war-room-replay.html
-//   node demo/replay.js my-run.json     replays a recording made in Studio with WAR_ROOM_RECORD=<folder>
+// Replays recorded War Room runs: no phone, no model, no API key needed to watch them again.
+//   npm run replay                      replays every recording in recordings/ (made with WAR_ROOM_RECORD=recordings)
+//   node demo/replay.js run.json ...    replays the given recordings
+// Prints every decision and writes demo/out/war-room-replay.html, which plays the runs in the real War Room UI.
 // The recordings hold only the agents' outputs. The engine, guardrails, objection ledger and scheduler run live here,
 // so the printed decisions are what the current code does with those outputs.
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
@@ -14,7 +15,12 @@ const {replayRecording} = require(path.join(root, 'runtime/recorder'));
 const args = process.argv.slice(2);
 const quiet = args.includes('--quiet');
 const files = args.filter(a => !a.startsWith('--'));
-const runs = files.length ? files : fs.readdirSync(path.join(__dirname, 'runs')).filter(f => f.endsWith('.json')).sort().map(f => path.join(__dirname, 'runs', f));
+const recordings = path.join(root, 'recordings');
+const runs = files.length ? files : fs.existsSync(recordings) ? fs.readdirSync(recordings).filter(f => f.endsWith('.json')).sort().map(f => path.join(recordings, f)) : [];
+if (!runs.length) {
+  console.log('No recordings yet. Start the app with WAR_ROOM_RECORD=recordings (see .env.example), run a Battle and a Village plan,\nthen run npm run replay again. Or pass recording files: node demo/replay.js path/to/run.json');
+  process.exit(0);
+}
 const out = path.join(__dirname, 'out');
 
 const c = process.stdout.isTTY ? {b: s => '\x1b[1m' + s + '\x1b[0m', g: s => '\x1b[32m' + s + '\x1b[0m', r: s => '\x1b[31m' + s + '\x1b[0m', y: s => '\x1b[33m' + s + '\x1b[0m', d: s => '\x1b[2m' + s + '\x1b[0m'}

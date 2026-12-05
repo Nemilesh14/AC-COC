@@ -101,7 +101,7 @@ runtime/gamedata.js  Troop/spell/hero rules for army validation
 runtime/coc.js       Clash of Clans API (player, current war, Clan War League) and village export summariser
 runtime/usb-live.cjs Live coaching from the Clash of Clans API or USB screen, with CLI or hosted coaches
 runtime/recorder.js  Records runs (WAR_ROOM_RECORD) and replays them without a model
-demo/replay.js       One-command replay of recorded runs in the terminal and the real War Room UI
+demo/replay.js       Replays recorded runs in the terminal and the War Room UI
 runtime/providers.js Model adapters (images + token usage for Ollama, OpenAI, Anthropic, Gemini)
 ```
 
@@ -109,14 +109,16 @@ Runs, events, screenshots and memory live in one local SQLite file (`council.sql
 
 ## Run and test
 
-Run `npm start` from the repository root with Node.js 22.13 or newer (24 recommended) to open the War Room in your browser, or [install it into a local Studio shell](docs/STUDIO.md#install-locally). For the default planning team, start Ollama and pull the models listed in the agent table. Run the automated tests with `npm test`; they use scripted model responses, simulated captures and mocked API responses, and run offline. `npm run test:e2e` runs the browser tests against the standalone app (it needs Playwright: `npm install`, then `npx playwright install chromium`).
+Run `npm start` from the repository root with Node.js 22.13 or newer (24 recommended) to open the War Room in your browser, or [install it into a local Studio shell](docs/STUDIO.md#install-locally). For the default planning team, start Ollama and pull the models listed in the agent table. Run the automated tests with `npm test`; they use simulated model responses, captures and API responses, and run offline. `npm run test:e2e` runs the browser tests against the standalone app (it needs Playwright: `npm install`, then `npx playwright install chromium`).
 
 ```bash
 npm test
 ```
 
-## Replay recorded runs
+## Record and replay runs
 
-`node demo/replay.js` replays the recordings in `demo/runs` through the current engine, guardrails, objection ledger and scheduler. It prints every decision and writes `demo/out/war-room-replay.html`, which plays the runs in the real War Room UI. It needs Node.js 22.13 or later and no phone, model or API key. The standalone app (`npm start`) loads the same two runs on first start, labelled [Scripted demo]. The two bundled runs are **scripted**: their agent outputs were written by hand to reproduce the judging scenarios.
+Set `WAR_ROOM_RECORD` to a folder, for example `WAR_ROOM_RECORD=recordings` in `.env` for the standalone app (`.env.example` already has it), or as an environment variable before starting Studio. Each run is saved there as JSON when it ends: the agents' real outputs, your overrides and your answers.
 
-To record real runs, start Studio with `WAR_ROOM_RECORD` set to a folder. Each run is saved there as JSON when it ends, including its overrides and answers. Replay it with `node demo/replay.js <file>`. `node demo/record.js` turns the replay page into `docs/media/war-room-replay.gif` (it needs Playwright and ffmpeg).
+`npm run replay` replays every recording in `recordings/` through the current engine, guardrails, objection ledger and scheduler (or pass files: `node demo/replay.js run.json`). It prints every decision and writes `demo/out/war-room-replay.html`, which plays the runs in the War Room UI without a model or key. `npm run record-gif` turns that page into `docs/media/war-room-replay.gif` (it needs Playwright and ffmpeg).
+
+`recordings/` is ignored by git because a run can include screenshots, village exports and player tags. Commit a recording deliberately with `git add -f` after checking it. The two runs in `test/fixtures/runs` are hand-written test fixtures used by the browser tests and CI, not demo footage.

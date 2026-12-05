@@ -1,6 +1,7 @@
 'use strict';
-// End-to-end tests: the standalone app (npm start) in a real browser, using only the scripted demo runs.
-// No API key, Ollama or Studio is needed. Run with: npm run test:e2e
+// End-to-end tests: the standalone app (npm start) in a real browser.
+// The test loads two fixture runs (test/fixtures/runs) into a throwaway data folder, so no API key,
+// Ollama or Studio is needed. Run with: npm run test:e2e
 const test = require('node:test'), assert = require('node:assert/strict');
 const {spawn} = require('node:child_process');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
@@ -11,6 +12,7 @@ let server, browser, base, dataDir;
 
 test.before(async () => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'war-e2e-'));
+  await loadFixtures(dataDir);
   const port = 41000 + Math.floor(Math.random() * 2000);
   base = 'http://127.0.0.1:' + port + '/';
   server = spawn(process.execPath, [path.join(root, 'server', 'index.js'), '--no-open', '--port', String(port), '--data', dataDir], {stdio: ['ignore', 'pipe', 'pipe'], env: {...process.env, OPENAI_API_KEY: '', ANTHROPIC_API_KEY: '', GEMINI_API_KEY: '', GOOGLE_API_KEY: '', COC_API_TOKEN: ''}});
@@ -18,7 +20,6 @@ test.before(async () => {
   server.stdout.on('data', d => { log += d; });
   server.stderr.on('data', d => { log += d; });
   for (let i = 0; i < 100 && !/is running at/.test(log); i++) await new Promise(r => setTimeout(r, 100));
-  assert.match(log, /Loaded scripted demo run: Battle/, log);
   assert.match(log, /is running at/, log);
   browser = await chromium.launch();
 });
@@ -27,6 +28,23 @@ test.after(async () => {
   server?.kill();
   fs.rmSync(dataDir, {recursive: true, force: true});
 });
+
+// Replays the fixture runs through the real engine into the app's database and opens on the Battle run.
+async function loadFixtures(dir) {
+  const {Council} = require('../runtime/council');
+  const {replayRecording} = require('../runtime/recorder');
+  const storage = path.join(dir, 'council');
+  fs.mkdirSync(storage, {recursive: true});
+  const council = new Council(storage, () => null);
+  let battle;
+  for (const name of ['battle.json', 'village.json']) {
+    const rec = JSON.parse(fs.readFileSync(path.join(root, 'test', 'fixtures', 'runs', name), 'utf8'));
+    const run = await replayRecording(council, rec, {delay: 0, keepMemory: true});
+    if (rec.kind === 'battle') battle = run.id;
+  }
+  council.db.close();
+  fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({'workspace:council.selection': {repo: null, scope: ':battle:', id: battle}}));
+}
 
 async function open() {
   const page = await browser.newPage({viewport: {width: 1400, height: 950}});
@@ -37,14 +55,14 @@ async function open() {
   return {page, errors};
 }
 
-test('opens on the scripted Battle run with the Teamwork story first', async () => {
+test('opens on the Battle run with the Teamwork story first', async () => {
   const {page, errors} = await open();
-  assert.match(await page.locator('#cc-thread-title').textContent(), /^\[Scripted demo\] War base #3/);
+  assert.match(await page.locator('#cc-thread-title').textContent(), /^War base #3/);
   assert.equal(await page.locator('#cc-war [data-tab="team"]').getAttribute('aria-selected'), 'true');
   const team = page.locator('#cc-war-team');
   await team.locator('.cc-team-story li').first().waitFor();
   const text = await team.textContent();
-  assert.match(text, /Scripted demo run/);
+  assert.doesNotMatch(text, /[Ss]cripted/);
   assert.match(text, /Approved by the Chief Reviewer/);
   assert.match(text, /Army check failed: Army needs 310 housing space but your camps hold 300/);
   assert.match(text, /O1 still open.*entry is unchanged/);
@@ -70,7 +88,7 @@ test('blueprint map draws defenses, the moved entry and the fixed objection; lay
   await page.close();
 });
 
-test('live debate and briefing show every round of the scripted Battle run', async () => {
+test('live debate and briefing show every round of the Battle run', async () => {
   const {page, errors} = await open();
   const rounds = await page.locator('#cc-round option').allTextContents();
   assert.ok(rounds.length >= 4, 'several debate rounds: ' + rounds.join(','));
@@ -84,9 +102,9 @@ test('live debate and briefing show every round of the scripted Battle run', asy
   await page.close();
 });
 
-test('Village demo: timeline lanes, what moved and why, and account levels from the API data', async () => {
+test('Village run: timeline lanes, what moved and why, and account levels from the API data', async () => {
   const {page, errors} = await open();
-  await page.locator('#cc-chats button', {hasText: '[Scripted demo] My lab is idle'}).click();
+  await page.locator('#cc-chats button', {hasText: 'My lab is idle'}).click();
   await page.waitForFunction(() => /My lab is idle/.test(document.getElementById('cc-thread-title').textContent));
   assert.match(await page.locator('#cc-war-team').textContent(), /Commander override: War search started: war starts in 10 hours/);
   await page.click('#cc-war [data-tab="timeline"]');

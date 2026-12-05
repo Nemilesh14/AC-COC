@@ -22,23 +22,33 @@ npm start
 
 Your browser opens at `http://127.0.0.1:4173/`. On Windows you can double-click **`Start.bat`** instead; on macOS or Linux run **`./start.sh`**.
 
-**What works with no API key:**
-- The app opens on a **scripted demo** Battle run, with a Village run next to it in the sidebar. Their agent outputs were written by hand to show the judging scenarios, and they are labelled as scripted everywhere. The engine, rule checks, objection ledger and scheduler that act on them are the real code.
-- New runs use **local Ollama models** by default. Install [Ollama](https://ollama.com), then run `ollama pull qwen3-vl:4b-instruct`, `ollama pull qwen3:4b-instruct` and `ollama pull gemma4:e2b`.
-- For hosted models or the Clash of Clans API, copy `.env.example` to `.env` and fill in what you use. Keys stay on your machine and in memory.
+**Choosing models:**
+- **No key needed:** local **Ollama** models (the default team). Install [Ollama](https://ollama.com), then run `ollama pull qwen3-vl:4b-instruct`, `ollama pull qwen3:4b-instruct` and `ollama pull gemma4:e2b`. A signed-in **Codex, Claude Code or Gemini CLI** also needs no API key: pick it for any seat under **War Room team**.
+- **Hosted models and the Clash of Clans API:** copy `.env.example` to `.env` and fill in what you use. Keys stay on your machine and in memory.
 
-![War Room replay: Battle then Village](docs/media/war-room-replay.gif)
+## A 30-second tour
 
-**Battle:** the War Room asks for the attacker's camp capacity, and the Scout maps the defenses. Code rejects a 310/300 army. A Critic objects to the top-left entry, and code rejects the Tactician's "fix" because the entry didn't change. The Tactician then moves the entry to the bottom-right, and the map shows the old and new entry with the resolved objection. **Village:** the lab is idle and both builders free up in 3 hours. A commander override says the war starts in 10 hours. Code moves both hero upgrades after the war and catches a 25-hour builder gap. The final timeline lists what moved and why.
+1. Choose **Battle room**, attach an enemy base screenshot, describe the attack and select **Plan attack**. The War Room asks for your Town Hall or camp capacity the first time.
+2. **Teamwork** (the first tab on every run) shows who objected, what changed in the plan, what code checked and who decided. It also has a run summary with model calls, tokens, time per agent, and how many objections were raised, fixed or dismissed.
+3. **Base map** draws the blueprint over your screenshot: defenses by threat, Clan Castle range, trap zones, the entry (old and new), the funnel, numbered spell drops, and each objection with its resolution.
+4. Choose **Village planner**, paste your village data export or describe your builders, and plan. **Upgrade timeline** shows builder, lab, Pet House and Blacksmith lanes, the war window, what moved and why, and your hero and lab levels from the Clash of Clans API.
+5. **Live war** in the sidebar is the live clan-war board fed by the Clash of Clans API (it needs a coc token and your clan tag).
 
-## A 30-second tour for judges
+## Record your demo
 
-1. **Teamwork** (the first tab on every run) shows who objected, what changed in the plan, what code checked and who decided. It also has a run summary with model calls, tokens, time per agent, and how many objections were raised, fixed or dismissed.
-2. **Base map** draws the blueprint: defenses by threat, Clan Castle range, trap zones, the entry (old and new), the funnel, numbered spell drops, and each objection with its resolution.
-3. Open the **Village** demo in the sidebar. **Upgrade timeline** shows builder, lab, Pet House and Blacksmith lanes, the war window, what moved and why, and the account's hero and lab levels.
-4. **Live war** in the sidebar is the live clan-war board fed by the Clash of Clans API (it needs a coc token).
+`.env.example` sets `WAR_ROOM_RECORD=recordings`, so once you copy it to `.env`, every run you make is saved to `recordings/` when it ends. That includes the agents' real outputs, your overrides and your answers.
 
-The same runs replay in the terminal with `npm run replay`, which prints every decision without a browser.
+```bash
+npm run replay
+```
+
+Replays those recordings through the engine: it prints every decision and writes `demo/out/war-room-replay.html`, which plays them in the War Room UI without a model or key.
+
+```bash
+npm run record-gif
+```
+
+Turns that page into `docs/media/war-room-replay.gif`, Battle first and then Village (it needs Playwright and ffmpeg). `recordings/` is ignored by git because a run can include your screenshots and player tag. To share one, check it and commit it with `git add -f`.
 
 ## How we meet PS-AI-03
 
@@ -50,7 +60,7 @@ PS-AI-03 asks for an autonomous team of AI problem-solvers that acts as a Clash 
 | A team of agents that collaborates and disagrees | 1–4 Critics, a Tactician that must answer every objection, and a Chief Reviewer or no-judge consensus with a minority report. The Teamwork tab shows the whole exchange. | `runtime/war-battle.js`, `runtime/war-ledger.js`, `ui/warroom.js` (Teamwork) |
 | Guardrails that a model cannot talk around | Army capacity, hero-war windows, idle gaps, double-booking, maxed upgrades and unresolved objections are all checked in code. A violation sends the plan back, or blocks the run. | `runtime/war-guardrails.js`, `runtime/war-ledger.js`, `runtime/gamedata.js`, `runtime/coc.js` |
 | Upgrade and economy planning | The Economy agent ranks upgrades and a deterministic scheduler places them on builders, the lab, the Pet House and the Blacksmith, keeping heroes free for war. Every upgrade is placed with a reason or deferred with one. | `runtime/war-village.js`, `runtime/war-scheduler.js`, `runtime/war-windows.js` |
-| The organizer's example: idle lab, two builders free in 3 hours, heroes needed for war | Covered by a test and by the Village demo run. | `test/warroom.test.js` ("organizer's example"), `demo/runs/village.json` |
+| The organizer's example: idle lab, two builders free in 3 hours, heroes needed for war | Covered by an end-to-end engine test. | `test/warroom.test.js` ("organizer's example") |
 | Live data from Clash of Clans | The official Clash of Clans API supplies your Town Hall and levels, the war schedule (including CWL) and the Live war board. | `runtime/coc.js`, `runtime/usb-live.cjs`, `desktop/live.js` |
 | Human control | Pause, resume, stop, commander overrides (a war-time override moves the war window), and a capacity question when the run needs your input. | `runtime/warroom.js`, `runtime/war-windows.js` |
 | Memory and learning | Player rules, profile, war schedule and past attacks with their results. Strategies under 2★ are flagged so they aren't repeated. | `runtime/warroom.js` (memory), Teamwork tab |
@@ -139,7 +149,7 @@ The Clash of Clans API also feeds **Village**: your real hero, lab, pet and equi
 npm test
 ```
 
-That runs the unit tests (39) on Node 22 or 24: Battle and Village planning, the guardrails, the objection ledger, critics disagreeing, consensus minority reports, cost caps, overrides, a 400-village scheduler check, live coaching and the Clash of Clans API client. They use scripted providers and mocked API responses, so they run offline.
+That runs the unit tests (39) on Node 22 or 24: Battle and Village planning, the guardrails, the objection ledger, critics disagreeing, consensus minority reports, cost caps, overrides, a 400-village scheduler check, live coaching and the Clash of Clans API client. They use simulated model responses and mocked API responses, so they run offline.
 
 ```bash
 npm install
@@ -153,7 +163,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Those three commands install Playwright and run five browser tests against the standalone app, using only the scripted runs. GitHub Actions runs both suites on every push: [.github/workflows/test.yml](.github/workflows/test.yml).
+Those three commands install Playwright and run five browser tests against the standalone app. The tests load two fixture runs from `test/fixtures/runs` into a throwaway data folder, so they need no key. GitHub Actions runs both suites on every push: [.github/workflows/test.yml](.github/workflows/test.yml).
 
 ## AC Council Studio (Windows desktop shell)
 
@@ -192,8 +202,8 @@ To rebuild the Windows shell from an AC IDE portable archive, see the [Studio bu
 | `runtime/usb-live.cjs` | Live coaching loop: Clash of Clans API war state or ADB screen capture, with CLI or hosted coaches |
 | `desktop/live.{js,css}` | Live war mode: score, win math, war map and the coach's plan table |
 | `ui/warroom.*` | War board: Teamwork, map overlay, timeline, briefing, guardrails, team and memory dialogs |
-| `demo/` | Scripted runs, `replay.js` and `record.js` (the README GIF) |
-| `test/`, `e2e/` | Unit tests and Playwright browser tests |
+| `demo/` | `replay.js` (replays recordings) and `record.js` (turns them into the README GIF) |
+| `test/`, `e2e/` | Unit tests, Playwright browser tests and test fixtures |
 | `WAR-ROOM.md` | Full feature guide |
 
 Planning runs, debates, attached screenshots and memory are stored locally in SQLite (`data/standalone/` for `npm start`, ignored by git). Live coaching sends the current war state (and, with the USB source, screen frames) to the selected coach while the session is active.
@@ -204,6 +214,5 @@ Planning runs, debates, attached screenshots and memory are stored locally in SQ
 - Defense positions come from a vision model and are approximate.
 - When you haven't entered your own camp and spell capacity, the validator uses the maximum for your Town Hall. Under-upgraded camps can still overflow until you enter the real numbers.
 - The Clash of Clans API has no base layouts or builder timers, so Battle still reads layouts from screenshots, and Village still reads builders from the data export or your notes.
-- The bundled replay runs are scripted, not captured from live models. Live scouting accuracy on a fresh base screenshot still needs a real-device run.
 
 The original Council source is available under the [0BSD license](LICENSE). See the [publication notes](docs/STUDIO.md#publication-scope) for the Windows shell, icons and branding.
