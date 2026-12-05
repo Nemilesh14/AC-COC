@@ -1,0 +1,58 @@
+name: Windows release
+
+# Builds the ready-to-run Windows ZIP from this commit and publishes it as a GitHub release.
+# Start it from the Actions tab: Windows release > Run workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag for the new release
+        required: true
+        default: ps-ai-03-windows-v2
+      base:
+        description: Existing release whose ZIP holds the AC Council Studio shell to update
+        required: true
+        default: ps-ai-03-windows
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Tests must pass first
+        run: npm test
+      - name: Download the AC Council Studio shell from the base release
+        run: gh release download "${{ inputs.base }}" --pattern '*.zip' --dir base --repo "$GITHUB_REPOSITORY"
+      - name: Unpack it
+        run: mkdir x && unzip -q base/*.zip -d x && test -f "x/AC Council Studio/AC Council Studio.exe"
+      - name: Install this commit's War Room into the app
+        run: python3 integrate.py "x/AC Council Studio/AC Council Studio.exe"
+      - name: Check the installed files match this commit
+        run: |
+          cd "x/AC Council Studio/resources/app/ac-council"
+          for f in $(cd "$GITHUB_WORKSPACE" && ls runtime/* ui/* desktop/main.cjs desktop/preload.cjs desktop/window.js desktop/live.js desktop/live.css); do
+            cmp "$GITHUB_WORKSPACE/$f" "$f"
+          done
+      - name: Replace the bundled source and README with this commit's
+        run: |
+          rm -rf x/AC-Council && mkdir x/AC-Council && git archive HEAD | tar -x -C x/AC-Council
+          cp docs/RELEASE-README.md x/README.md
+      - name: Make sure nothing personal is packed
+        run: |
+          found=$(find x \( -iname '*.sqlite*' -o -iname 'desktop.json' -o -iname 'auth.json' -o -iname 'oauth_creds.json' -o -iname '.env' -o -iname '.credentials.json' \) -print)
+          if [ -n "$found" ]; then echo "$found"; exit 1; fi
+      - name: Zip
+        run: cd x && zip -qr -9 ../AC-War-Room-Windows-x64.zip . && cd .. && unzip -tq AC-War-Room-Windows-x64.zip && ls -la AC-War-Room-Windows-x64.zip
+      - name: Publish the release
+        run: |
+          gh release create "${{ inputs.tag }}" AC-War-Room-Windows-x64.zip \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "AC War Room for Windows x64 (PS-AI-03)" --notes-file docs/RELEASE-NOTES.md

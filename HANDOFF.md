@@ -73,6 +73,10 @@ Run `node --test test/warroom.test.js test/usb-live.test.js` with Node.js 24. Th
 
 The hand-written runs moved from `demo/runs` to `test/fixtures/runs` and are used only by tests: `e2e/standalone.e2e.js` loads them into its throwaway data folder, and CI replays them. The standalone app no longer loads them, and the UI has no scripted labels. The README keeps the walkthrough GIF (`docs/media/war-room-replay.gif`, made from those fixtures) with a caption saying so; it is documentation only, never loaded by the app. For the demo, record real runs with `WAR_ROOM_RECORD=recordings` (set in `.env.example`; the server pins it to the project folder), then `npm run replay` and `npm run record-gif`. `recordings/` is gitignored.
 
+## Windows release (2026-12-05)
+
+`.github/workflows/windows-release.yml` (Actions → Windows release → Run workflow) builds `AC-War-Room-Windows-x64.zip`. It runs the tests, downloads the base release's AC Council Studio ZIP, installs this commit with `integrate.py`, checks the installed files match the commit, replaces the bundled source with `git archive` of the commit and the README with `docs/RELEASE-README.md`, fails if any database, profile, key or sign-in file is packed, then publishes a release with `docs/RELEASE-NOTES.md` marked as latest. The empty `AC Council Studio/data` folder is the portable-mode marker and must stay. The same build was assembled and checked in this session (479 MB, 3,985 files, all 36 War Room files identical to the commit), but the session could not create releases, so the workflow publishes it.
+
 ## Keeping this current
 
 After a feature lands, update the relevant section with its entry point, storage or IPC changes, and the checks actually run. Record unfinished work here with the affected file and a reproducible next step.
