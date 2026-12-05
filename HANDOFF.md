@@ -71,7 +71,7 @@ Run `node --test test/warroom.test.js test/usb-live.test.js` with Node.js 24. Th
 
 ## No scripted runs in the app (2026-12-05)
 
-The hand-written runs moved from `demo/runs` to `test/fixtures/runs` and are used only by tests: `e2e/standalone.e2e.js` loads them into its throwaway data folder, and CI replays them. The standalone app no longer loads them, and the UI has no scripted labels. The old scripted README GIF was deleted. For the demo, record real runs with `WAR_ROOM_RECORD=recordings` (set in `.env.example`; the server pins it to the project folder), then `npm run replay` and `npm run record-gif`. `recordings/` is gitignored.
+The hand-written runs moved from `demo/runs` to `test/fixtures/runs` and are used only by tests: `e2e/standalone.e2e.js` loads them into its throwaway data folder, and CI replays them. The standalone app no longer loads them, and the UI has no scripted labels. The README keeps the walkthrough GIF (`docs/media/war-room-replay.gif`, made from those fixtures) with a caption saying so; it is documentation only, never loaded by the app. For the demo, record real runs with `WAR_ROOM_RECORD=recordings` (set in `.env.example`; the server pins it to the project folder), then `npm run replay` and `npm run record-gif`. `recordings/` is gitignored.
 
 ## Keeping this current
 

@@ -26,6 +26,12 @@ Your browser opens at `http://127.0.0.1:4173/`. On Windows you can double-click 
 - **No key needed:** local **Ollama** models (the default team). Install [Ollama](https://ollama.com), then run `ollama pull qwen3-vl:4b-instruct`, `ollama pull qwen3:4b-instruct` and `ollama pull gemma4:e2b`. A signed-in **Codex, Claude Code or Gemini CLI** also needs no API key: pick it for any seat under **War Room team**.
 - **Hosted models and the Clash of Clans API:** copy `.env.example` to `.env` and fill in what you use. Keys stay on your machine and in memory.
 
+![War Room walkthrough: Battle then Village](docs/media/war-room-replay.gif)
+
+*Walkthrough: hand-written agent outputs replayed through the real engine, rule checks, objection ledger and scheduler, not a live model run. To replace it with your own runs, see [Record your demo](#record-your-demo).*
+
+**Battle:** the War Room asks for the attacker's camp capacity, and the Scout maps the defenses. Code rejects a 310/300 army. A Critic objects to the top-left entry, and code rejects the Tactician's "fix" because the entry didn't change. The Tactician then moves the entry to the bottom-right, and the map shows the old and new entry with the resolved objection. **Village:** a commander override says the war starts in 10 hours. Code moves both hero upgrades after the war and catches a 25-hour builder gap. The timeline lists what moved and why.
+
 ## A 30-second tour
 
 1. Choose **Battle room**, attach an enemy base screenshot, describe the attack and select **Plan attack**. The War Room asks for your Town Hall or camp capacity the first time.
@@ -48,7 +54,7 @@ Replays those recordings through the engine: it prints every decision and writes
 npm run record-gif
 ```
 
-Turns that page into `docs/media/war-room-replay.gif`, Battle first and then Village (it needs Playwright and ffmpeg). `recordings/` is ignored by git because a run can include your screenshots and player tag. To share one, check it and commit it with `git add -f`.
+Turns that page into `docs/media/war-room-replay.gif`, Battle first and then Village, replacing the walkthrough above (it needs Playwright and ffmpeg). `recordings/` is ignored by git because a run can include your screenshots and player tag. To share one, check it and commit it with `git add -f`.
 
 ## How we meet PS-AI-03
 
