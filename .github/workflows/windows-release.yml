@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Tag for the new release
-        required: true
-        default: ps-ai-03-windows-v2
+        description: Tag for the new release (leave empty to use ps-ai-03-windows-<commit>)
+        required: false
+        default: ''
       base:
         description: Existing release whose ZIP holds the AC Council Studio shell to update
         required: true
@@ -53,6 +53,8 @@ jobs:
         run: cd x && zip -qr -9 ../AC-War-Room-Windows-x64.zip . && cd .. && unzip -tq AC-War-Room-Windows-x64.zip && ls -la AC-War-Room-Windows-x64.zip
       - name: Publish the release
         run: |
-          gh release create "${{ inputs.tag }}" AC-War-Room-Windows-x64.zip \
+          tag="${{ inputs.tag }}"
+          [ -n "$tag" ] || tag="ps-ai-03-windows-${GITHUB_SHA::7}"
+          gh release create "$tag" AC-War-Room-Windows-x64.zip \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "AC War Room for Windows x64 (PS-AI-03)" --notes-file docs/RELEASE-NOTES.md
