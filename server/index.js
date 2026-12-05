@@ -99,6 +99,8 @@ const live = liveCoach({
     const account = agents.seatAccount(parsed.provider, parsed.account, prefs['warroom.accounts'] || []);
     return {seat: parsed.provider + '/' + parsed.model + '#' + account.id, account};
   },
+  // "team": the War Room Tactician and Critics, each on the model and account chosen under War Room team.
+  teamSettings: () => { const c = prefs['warroom.settings'] || {}; return {...warDefaults, ...c, seats: {...warDefaults.seats, ...c.seats}}; },
   fetchWar: async (clanTag, signal) => coc.summarizeWar(await coc.fetchCurrentWar(clanTag, secrets['council.coc'], signal)),
   capture: async signal => ({mime: 'image/png', data: (await screenshot(signal)).toString('base64')})
 });

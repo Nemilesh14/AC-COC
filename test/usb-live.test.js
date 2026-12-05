@@ -122,3 +122,66 @@ test('API live coach: war state in, rule-checked target calls out, quiet when no
   assert.equal(calls.length, 2);
   coach.stop();
 });
+
+// ---- Live war as a team: the Tactician proposes, each Critic checks on its own model, one revision on objection ----
+function teamCoach({critic, critic2, revise} = {}) {
+  const events = [], calls = [];
+  const war = liveWar([3, 1, 0], [2, 1, 0]);
+  const coach = liveCoach({
+    keyFor: p => p === 'openai' ? 'k' : null, post: e => events.push(e), capture: () => assert.fail('API mode'),
+    fetchWar: async () => war,
+    resolveSeat: seat => seat.startsWith('codex-cli') ? {seat: seat + '#pc-codex-cli', account: {id: 'pc-codex-cli'}} : {seat},
+    teamSettings: () => ({critics: 2, seats: {tactician: 'codex-cli/default', critic: 'claude-cli/opus', critic2: 'openai/gpt-5'}}),
+    modelAsk: async (seat, instr, input, keys, signal, limits, opts) => {
+      calls.push({seat, role: opts.role, instr, input, account: opts.account});
+      if (opts.role === 'coach' && input.critiques) return revise || {urgency: 'now', headline: 'Ally3 takes the open #3 instead', why: 'Critic was right', response: 'Swapped #2 to #3', plan: [{attacker: 3, target: 3, goal: '3 stars', why: 'mirror'}]};
+      if (opts.role === 'coach') return {urgency: 'now', headline: 'Clean up #2', why: 'Open stars', plan: [{attacker: 2, target: 2, goal: '3 stars', why: 'cleanup'}]};
+      if (opts.role === 'critic') return critic ? critic() : {approve: false, issues: [{severity: 'high', attacker: 2, issue: '#3 is untouched; take the open base first', fix: 'Send Ally3 to #3'}]};
+      return critic2 ? critic2() : {approve: true, issues: []};
+    }
+  });
+  return {coach, events, calls};
+}
+const settle = async () => { for (let i = 0; i < 8; i++) await new Promise(r => setImmediate(r)); };
+
+test('Live war team: each agent runs on its own model, a Critic objection makes the Tactician revise', async () => {
+  const {coach, events, calls} = teamCoach();
+  coach.start({seat: 'team', seconds: 60, source: 'api', clanTag: '#8QU2'});
+  await settle(); coach.stop();
+  assert.deepEqual(calls.map(c => [c.role, c.seat]), [
+    ['coach', 'codex-cli/default#pc-codex-cli'], ['critic', 'claude-cli/opus'], ['critic2', 'openai/gpt-5'], ['coach', 'codex-cli/default#pc-codex-cli']]);
+  assert.equal(calls[0].account.id, 'pc-codex-cli');
+  assert.equal(calls[1].input.proposal.plan[0].target, 2, 'critics see the code-checked plan');
+  assert.match(calls[3].instr, /teammates objected/); assert.equal(calls[3].input.critiques[0].critic, 'Critic');
+  const reply = events.find(e => e.headline);
+  assert.equal(reply.headline, 'Ally3 takes the open #3 instead');
+  assert.deepEqual(reply.plan.map(r => [r.attacker, r.target]), [[3, 3]], 'the revised plan is code-checked again');
+  assert.deepEqual(reply.debate.map(d => [d.title, d.verdict]), [['Tactician', 'proposed'], ['Critic', 'objected'], ['Critic 2', 'approved'], ['Tactician', 'revised']]);
+  assert.equal(reply.consensus, 'Revised after 1 objection');
+  assert.deepEqual(events[0].team.map(m => m.seat), ['codex-cli/default#pc-codex-cli', 'claude-cli/opus', 'openai/gpt-5']);
+});
+
+test('Live war team: when every Critic approves there is no revision; a failing Critic is reported, not fatal', async () => {
+  const agreed = teamCoach({critic: () => ({approve: true, issues: []})});
+  agreed.coach.start({seat: 'team', seconds: 60, source: 'api', clanTag: '#8QU2'});
+  await settle(); agreed.coach.stop();
+  assert.equal(agreed.calls.length, 3);
+  assert.equal(agreed.events.find(e => e.headline).consensus, 'Every critic agreed');
+  const broken = teamCoach({critic: () => { throw Error('Claude Code (This PC login) is not signed in.'); }});
+  broken.coach.start({seat: 'team', seconds: 60, source: 'api', clanTag: '#8QU2'});
+  await settle(); broken.coach.stop();
+  const reply = broken.events.find(e => e.headline);
+  assert.equal(reply.headline, 'Clean up #2');
+  assert.equal(reply.debate.find(d => d.title === 'Critic').verdict, 'error');
+  assert.equal(reply.consensus, 'Approved by 1 of 2 critics (1 could not answer)');
+});
+
+test('Live war team: a missing key for any member stops before reading the war', async () => {
+  const events = [];
+  const coach = liveCoach({keyFor: () => null, post: e => events.push(e), fetchWar: async () => assert.fail('no fetch before keys'), capture: () => {},
+    teamSettings: () => ({critics: 1, seats: {tactician: 'codex-cli/default', critic: 'anthropic/claude-sonnet-4-5'}})});
+  coach.start({seat: 'team', seconds: 60, source: 'api', clanTag: '#8QU2'});
+  await settle();
+  assert.match(events.at(-1).message, /Critic: save your anthropic API key first/);
+  assert.equal(events.at(-1).active, false);
+});

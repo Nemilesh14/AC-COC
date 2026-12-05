@@ -124,3 +124,22 @@
 /* Rail entry */
 #council #cc-rail-live .lw-dot { width: 7px; height: 7px; margin-left: auto; border-radius: 50%; background: transparent; }
 #council #cc-rail-live.live .lw-dot { background: var(--war-green); animation: lw-pulse 1.6s infinite; }
+
+/* The team behind a call */
+#council .lw-crew { margin: 4px 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--cc-bg); }
+#council .lw-crew-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+#council .lw-crew-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--cc-muted); }
+#council .lw-consensus { font-size: 12px; font-weight: 600; }
+#council .lw-consensus.ok { color: var(--war-green); } #council .lw-consensus.warn { color: var(--war-amber); }
+#council .lw-debate { list-style: none; margin: 0; padding: 0; }
+#council .lw-debate li { display: grid; grid-template-columns: 16px 150px 1fr auto; gap: 8px; align-items: baseline; padding: 4px 0; font-size: 12.5px; border-top: 1px solid color-mix(in srgb, var(--cc-line) 50%, transparent); }
+#council .lw-debate li:first-child { border-top: 0; }
+#council .lw-mark { font-weight: 700; color: var(--cc-muted); }
+#council .lw-debate .v-approved .lw-mark { color: var(--war-green); }
+#council .lw-debate .v-objected .lw-mark, #council .lw-debate .v-error .lw-mark { color: var(--war-red); }
+#council .lw-debate .v-revised .lw-mark { color: var(--war-blue); }
+#council .lw-who-agent { display: grid; min-width: 0; }
+#council .lw-who-agent small { color: var(--cc-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#council .lw-said { color: var(--cc-fg); }
+#council .lw-said b { font-weight: 600; }
+#council .lw-debate .v-objected .lw-said b { color: var(--war-red); }

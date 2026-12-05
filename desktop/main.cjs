@@ -70,6 +70,8 @@ const live = liveCoach({
     const account = agents.seatAccount(parsed.provider, parsed.account, prefs['warroom.accounts'] || []);
     return { seat: parsed.provider + '/' + parsed.model + '#' + account.id, account };
   },
+  // "team": the War Room Tactician and Critics, each on the model and account chosen under War Room team.
+  teamSettings: () => { const c = prefs['warroom.settings'] || {}; return {...warDefaults, ...c, seats: {...warDefaults.seats, ...c.seats}}; },
   async fetchWar(clanTag, signal) {
     const encrypted = prefs['council.coc'];
     const token = encrypted && safeStorage.decryptString(Buffer.from(encrypted, 'base64'));

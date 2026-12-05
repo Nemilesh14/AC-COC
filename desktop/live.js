@@ -20,7 +20,8 @@
       <form id="live-setup" class="lw-setup">
         <label>Source<select id="live-source"><option value="api">Clash of Clans API</option><option value="usb">USB phone screen</option></select></label>
         <label>Coach<select id="live-coach">
-          <option value="tactician">War Room Tactician</option>
+          <option value="team" selected>War Room team (Tactician + Critics)</option>
+          <option value="tactician">War Room Tactician only</option>
           <option value="codex-cli/default">Codex CLI</option><option value="claude-cli/default">Claude Code CLI</option><option value="gemini-cli/default">Gemini CLI</option>
           <option value="openai/gpt-4o-mini">OpenAI API</option><option value="google/gemini-2.5-flash">Gemini API</option><option value="anthropic/claude-haiku-4-5">Anthropic API</option>
         </select></label>
@@ -111,7 +112,7 @@
   }
 
   // ---------- war map ----------
-  let lastBoard = null, lastCall = null, history = [];
+  let lastBoard = null, lastCall = null, history = [], team = null;
   function renderLineups(b) {
     const box = $('lineups'); box.replaceChildren();
     if (!b?.clan) { box.append(el('p', 'Both lineups appear here, base by base.', 'lw-empty')); return; }
@@ -144,13 +145,18 @@
   function renderCall() {
     const box = $('call'); box.replaceChildren();
     const c = lastCall;
-    if (!c) { box.append(el('h3', 'Coach'), el('p', 'The coach\'s call appears here: one instruction, then who hits whom.', 'lw-empty')); return; }
+    if (!c) {
+      box.append(el('h3', 'Coach'), el('p', 'The coach\'s call appears here: one instruction, then who hits whom.', 'lw-empty'));
+      if (team?.length) { const p = el('p', null, 'lw-empty'); p.textContent = 'Team: ' + team.map(m => m.title + ' (' + modelName(m.seat) + ')').join(' · '); box.append(p); }
+      return;
+    }
     const head = el('div', null, 'lw-call-head');
     head.append(el('span', c.urgency === 'now' ? 'Do now' : c.urgency === 'later' ? 'Later' : 'Next', 'lw-urgency ' + c.urgency), el('span', new Date(c.at || Date.now()).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}), 'lw-time'));
     box.append(head);
     if (c.question) box.append(el('p', 'You asked: ' + c.question, 'lw-q'));
     box.append(el('p', c.headline, 'lw-headline'));
     if (c.why) box.append(el('p', c.why, 'lw-why'));
+    if (c.debate?.length > 1) box.append(renderDebate(c));
     if (c.frame) { const img = el('img', null, 'lw-frame'); img.alt = 'Latest phone frame'; img.src = 'data:' + c.frame.mime + ';base64,' + c.frame.data; box.append(img); }
     if (c.plan?.length) {
       const table = el('table', null, 'lw-plan'); const thead = el('thead'); const hr = el('tr');
@@ -170,6 +176,33 @@
       const ul = el('ul'); c.warnings.forEach(w => ul.append(el('li', w))); d.append(ul); box.append(d);
     }
   }
+  // The team behind the call: which model played each role, who approved or objected and why, and the revision.
+  const cliNames = {codex: 'Codex', claude: 'Claude Code', gemini: 'Gemini CLI'};
+  function modelName(seat) {
+    const [provider, rest = ''] = String(seat || '').replace(/#.*$/, '').split(/\/(.*)/);
+    const cli = /^(\w+)-cli$/.exec(provider);
+    if (cli) return (cliNames[cli[1]] || cli[1]) + (rest && rest !== 'default' ? ' · ' + rest : '');
+    return rest + (provider === 'ollama' ? ' (local)' : '');
+  }
+  function renderDebate(c) {
+    const wrap = el('div', null, 'lw-crew');
+    const head = el('div', null, 'lw-crew-head');
+    head.append(el('span', 'Team', 'lw-crew-label'));
+    if (c.consensus) head.append(el('span', c.consensus, 'lw-consensus ' + (/^Every|^Revised/.test(c.consensus) ? 'ok' : 'warn')));
+    wrap.append(head);
+    const ol = el('ol', null, 'lw-debate');
+    for (const d of c.debate) {
+      const li = el('li', null, 'v-' + d.verdict);
+      const mark = {proposed: '●', approved: '✓', objected: '✗', revised: '↻', error: '!'}[d.verdict] || '•';
+      const who = el('span', null, 'lw-who-agent'); who.append(el('strong', d.title), el('small', modelName(d.seat)));
+      const verdict = {proposed: 'Proposed', approved: 'Approved', objected: 'Objected', revised: 'Revised', error: 'Could not answer'}[d.verdict] || d.verdict;
+      const body = el('span', null, 'lw-said'); body.append(el('b', verdict + ': '), document.createTextNode(d.text || ''));
+      li.append(el('span', mark, 'lw-mark'), who, body, el('span', d.ms ? (d.ms / 1000).toFixed(1) + ' s' : '', 'lw-time'));
+      ol.append(li);
+    }
+    wrap.append(ol);
+    return wrap;
+  }
   function renderHistory() {
     $('history').replaceChildren(...history.slice(1, 11).map(h => { const li = el('li'); li.append(el('span', new Date(h.at).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}), 'lw-time'), el('span', h.headline)); return li; }));
     if (history.length < 2) $('history').append(el('li', 'Nothing yet.', 'lw-empty'));
@@ -186,6 +219,7 @@
     $('question').disabled = $('ask-go').disabled = !active;
     $('status').textContent = m.message || (m.elapsed ? 'Updated ' + new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) + ' · coach answered in ' + (m.elapsed / 1000).toFixed(1) + ' s' : '');
     if (m.board) lastBoard = m.board;
+    if (m.team) { team = m.team; if (!lastCall) renderCall(); }
     if (m.headline || m.call) { lastCall = {...m, headline: m.headline || m.call}; history.unshift(lastCall); history = history.slice(0, 12); renderHistory(); renderCall(); }
     renderScore(lastBoard); renderLineups(lastBoard);
     if (!active && m.message && !on) rail.title = 'Live war · ' + m.message;
