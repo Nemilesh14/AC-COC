@@ -55,8 +55,22 @@ async function ollamaContent(url, headers, body, signal, usage) {
       request.end(JSON.stringify(body));
     });
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      response.destroy();
-      throw Error('ollama returned HTTP '+response.statusCode+' for '+body.model+'. Check the model and provider availability.');
+      // Read Ollama's own reason (for example "model requires more system memory") and say what to do about it.
+      const detail = await new Promise(resolve => {
+        let text = '';
+        response.setEncoding('utf8');
+        response.on('data', d => { if (text.length < 2000) text += d; });
+        response.on('end', () => resolve(text));
+        response.on('error', () => resolve(text));
+        setTimeout(() => { response.destroy(); resolve(text); }, 3000).unref();
+      });
+      let reason = '';
+      try { reason = JSON.parse(detail).error || ''; } catch { reason = detail.trim(); }
+      reason = String(reason).slice(0, 300);
+      const fix = response.statusCode === 404 || /not found|pull/i.test(reason) ? ' Run: ollama pull '+body.model
+        : /memory|out of memory|insufficient|cuda|alloc/i.test(reason) ? ' Your PC does not have enough free memory for this model: close other apps, pick a smaller model, or use a signed-in CLI (Codex, Claude Code, Gemini CLI) or a hosted model for this seat under War Room team.'
+        : ' Restart Ollama, or pick a signed-in CLI (Codex, Claude Code, Gemini CLI) or a hosted model for this seat under War Room team.';
+      throw Error('Ollama could not run '+body.model+' (HTTP '+response.statusCode+(reason ? ': '+reason : '')+').'+fix);
     }
     response.setEncoding('utf8');
     let pending = '', content = '', done = false;
