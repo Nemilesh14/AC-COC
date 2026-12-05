@@ -17,6 +17,10 @@ on:
 permissions:
   contents: write
 
+# A second click while a build for the same commit is running waits for it instead of racing it.
+concurrency:
+  group: windows-release-${{ github.sha }}
+
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -55,6 +59,10 @@ jobs:
         run: |
           tag="${{ inputs.tag }}"
           [ -n "$tag" ] || tag="ps-ai-03-windows-${GITHUB_SHA::7}"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag is already published for this commit; nothing to do."
+            exit 0
+          fi
           gh release create "$tag" AC-War-Room-Windows-x64.zip \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "AC War Room for Windows x64 (PS-AI-03)" --notes-file docs/RELEASE-NOTES.md
