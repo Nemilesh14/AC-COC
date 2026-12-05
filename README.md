@@ -6,7 +6,9 @@ AC War Room is a team of specialised AI agents that scout enemy bases, debate at
 
 ## Run it in one minute
 
-You need **Node.js 22.13 or newer** (24 recommended) from [nodejs.org](https://nodejs.org). There is nothing to install: the app has no runtime dependencies.
+**Windows, nothing to install:** download **`AC-War-Room-Windows-x64.zip`** from the [latest release](https://github.com/logeswar589/AC-COC/releases/latest). Extract the whole ZIP, then double-click **`Open Studio.cmd`**. If SmartScreen appears, choose **More info → Run anyway**. The ZIP's README explains the models and keys.
+
+**Any OS from source:** you need **Node.js 22.13 or newer** (24 recommended) from [nodejs.org](https://nodejs.org). There is nothing to install: the app has no runtime dependencies.
 
 ```bash
 git clone https://github.com/logeswar589/AC-COC.git
@@ -186,8 +188,8 @@ py -3 integrate.py $studio
 ```
 
 - **Bundled CLI agents:** to include the pinned Codex and Gemini CLI packages, run `npm ci --prefix agents` from the repository root before integration.
-- **Hosted models:** open **Settings → Provider API keys** and pick the models under **War Room team**. For the strongest battle plans, use Gemini for the Scout and Tactician.
-- **Clash of Clans API:** add a token under **Provider API keys → coc**, registered for your IP address at developer.clashofclans.com. Then fetch your player or enter your clan tag in War Room memory.
+- **Hosted models:** open **Council settings → Coding models & API keys → Manage API keys** and pick the models under **War Room team**. For the strongest battle plans, use Gemini for the Scout and Tactician.
+- **Clash of Clans API:** add a token as **coc** under **Manage API keys**, registered for your IP address at developer.clashofclans.com. Then fetch your player or enter your clan tag in War Room memory.
 
 To rebuild the Windows shell from an AC IDE portable archive, see the [Studio build instructions](docs/STUDIO.md#install-locally).
 

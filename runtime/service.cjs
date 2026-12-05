@@ -12,7 +12,7 @@ const war=require('./recorder').attachRecorder(new WarRoom(engine),process.env.W
 process.on('disconnect',()=>process.exit());
 async function syncWar(clanTag,required){
  const profile=war.memory().profile,tag=clanTag||profile.clanTag||profile.player?.clanTag;
- if(!tag||!keys.get('coc')){if(required)throw Error(tag?'Add a Clash of Clans API token under Provider API keys → coc first.':'Enter your clan tag in War Room memory, or load your player from the Clash of Clans API.');return null;}
+ if(!tag||!keys.get('coc')){if(required)throw Error(tag?'Add a Clash of Clans API token first: Council settings → Coding models & API keys → Manage API keys → coc (or COC_API_TOKEN in .env).':'Enter your clan tag in War Room memory, or load your player from the Clash of Clans API.');return null;}
  const summary=coc.summarizeWar(await coc.fetchCurrentWar(tag,keys.get('coc')));
  const schedule=coc.warSchedule(summary);
  if(clanTag)war.remember('profile',{...war.memory().profile,clanTag:'#'+coc.normalTag(clanTag)});

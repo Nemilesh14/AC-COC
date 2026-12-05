@@ -59,7 +59,7 @@ function normalTag(tag) {
 // Official Clash of Clans API (developer.clashofclans.com). Tokens are bound to the caller's IP address.
 const API = 'https://api.clashofclans.com/v1';
 async function api(pathname, token, signal) {
-  if (!token) throw Error('Add a Clash of Clans API token under Provider API keys → coc first.');
+  if (!token) throw Error('Add a Clash of Clans API token first: Council settings → Coding models & API keys → Manage API keys → coc (or COC_API_TOKEN in .env).');
   const res = await fetch(API + pathname, {
     headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' },
     signal: signal || AbortSignal.timeout(15000)

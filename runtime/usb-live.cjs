@@ -58,7 +58,7 @@ function liveCoach({ capture, fetchWar, keyFor, post, modelAsk = ask, resolveSea
     // A CLI agent starts a process per turn, so it gets far longer than a direct API call.
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(s.cli ? 150000 : s.source === 'api' ? 45000 : 15000)]);
     try {
-      if (!s.cli && !await keyFor(s.provider)) throw Error('Save your ' + s.provider + ' API key under Provider API keys first, or pick a signed-in CLI agent such as Codex.');
+      if (!s.cli && !await keyFor(s.provider)) throw Error('Save your ' + s.provider + ' API key first (Council settings → Coding models & API keys → Manage API keys), or pick a signed-in CLI agent such as Codex.');
       signal.throwIfAborted();
       const next = () => { s.timer = setTimeout(() => tick(s), Math.max(0, s.interval - (Date.now() - start))); };
       let input, options = { account: s.account, effort: 'low' }, war = null;

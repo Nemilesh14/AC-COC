@@ -51,11 +51,11 @@ The board shows:
 - **Coach call:** one instruction and one reason, then a plan table: attacker → target, Town Hall match-up (+1 TH, mirror, −1 TH), stars to aim for and a short reason. Code removes any row for a member with no attacks left or a base already three-starred and lists what it removed.
 - **Ask the coach** for an immediate answer, and **Earlier calls** for the history.
 
-**Coach.** Pick **War Room Tactician** (same model and account as the Tactician seat), a CLI agent (Codex, Claude Code or Gemini CLI) or a hosted API model. CLI coaches use the account signed in under **War Room team → Accounts** and need no API key. If the account isn't signed in, Studio says which one. Hosted models need their key under **Provider API keys**.
+**Coach.** Pick **War Room Tactician** (same model and account as the Tactician seat), a CLI agent (Codex, Claude Code or Gemini CLI) or a hosted API model. CLI coaches use the account signed in under **War Room team → Accounts** and need no API key. If the account isn't signed in, Studio says which one. Hosted models need their key under **Manage API keys** (Council settings → Coding models & API keys).
 
 **Source: Clash of Clans API (default).** Studio reads your clan's current war from the official API every 30, 60 or 120 seconds. That includes Clan War League: when the clan has no regular war, Studio finds today's league war. When no new attack has landed since the last check, the board refreshes and no model is called.
 
-1. Create a token at developer.clashofclans.com for your PC's current public IP address and save it under **Provider API keys → coc**.
+1. Create a token at developer.clashofclans.com for your PC's current public IP address and save it as **coc** under **Council settings → Coding models & API keys → Manage API keys** (standalone app: `COC_API_TOKEN` in `.env`).
 2. Enter your clan tag in War Room memory, or fetch your player there (the clan tag is filled in from the player).
 3. The clan's war log must be public for the API to return the current war.
 
@@ -79,7 +79,7 @@ Enter a question and select **Ask now** for an immediate answer. Select **Stop**
   A violation sends the plan back for revision, and the run is blocked if it can't be fixed.
 - **Army validation.** Real troop and spell names, exact housing and spell capacity for the attacker, heroes listed once and only when unlocked. This catches made-up units such as "Flame spell" or "40 Grand Wardens".
 - **War schedule.** Select **Sync war from Clash of Clans API** to load the current war or league war with its exact start and end, or set the next war start by hand.
-- **Player profile.** Town Hall, army camp and spell capacity, hero levels and goals, typed in or fetched with the official Clash of Clans API. The API token is stored under *Provider API keys → coc* and must be registered for your current IP address at developer.clashofclans.com.
+- **Player profile.** Town Hall, army camp and spell capacity, hero levels and goals, typed in or fetched with the official Clash of Clans API. The API token is stored under *Manage API keys → coc* (Council settings → Coding models & API keys) and must be registered for your current IP address at developer.clashofclans.com.
 - **Past attacks.** Every blueprint is saved. Recorded outcomes are fed back to the Tactician, and failed strategies (fewer than 2★) are flagged so they aren't repeated.
 - **Budget.** Maximum model calls and tokens per run, shown live on the *Guardrails & budget* tab. The run stops cleanly when the limit is reached.
 
